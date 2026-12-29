@@ -247,12 +247,13 @@ void ProjectTapeGhost60AudioProcessorEditor::resized()
     };
 
     auto ioContent = ioGroup.getBounds().reduced (14, 22);
-    auto bypassArea = ioContent.removeFromBottom (juce::jmin (30, ioContent.getHeight() / 4));
+    auto bypassArea = ioContent.removeFromBottom (juce::jmin (34, ioContent.getHeight() / 4));
     ioContent.removeFromBottom (4);
     placeKnobWithLabel (ioContent.removeFromLeft (ioContent.getWidth() / 2), inputLabel, inputGain);
     placeKnobWithLabel (ioContent, outputLabel, outputGain);
-    bypass.setBounds (bypassArea.withSizeKeepingCentre (100, juce::jmin (28, bypassArea.getHeight())));
-    valve6BR8.setBounds (ioGroup.getBounds().reduced (14, 22).removeFromBottom (28).withSizeKeepingCentre (190, 26));
+    auto valveSwitchArea = bypassArea.removeFromRight (juce::jmin (190, bypassArea.getWidth() * 2 / 3));
+    bypass.setBounds (bypassArea.withSizeKeepingCentre (juce::jmin (82, bypassArea.getWidth()), juce::jmin (28, bypassArea.getHeight())));
+    valve6BR8.setBounds (valveSwitchArea.withSizeKeepingCentre (valveSwitchArea.getWidth(), juce::jmin (28, valveSwitchArea.getHeight())));
 
     auto echoContent = echoGroup.getBounds().reduced (14, 22);
     placeKnobWithLabel (echoContent.removeFromLeft (echoContent.getWidth() / 2), echoLabel, echoLevel);
