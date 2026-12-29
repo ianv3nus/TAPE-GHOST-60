@@ -18,24 +18,24 @@ void ProjectTapeGhost60AudioProcessorEditor::VintageLookAndFeel::drawRotarySlide
     const auto radius = juce::jmin (bounds.getWidth(), bounds.getHeight()) * 0.5f;
     const auto centre = bounds.getCentre();
     const auto angle = rotaryStartAngle + sliderPosProportional * (rotaryEndAngle - rotaryStartAngle);
-    g.setColour (juce::Colour (0xffe7d8ae));
+    g.setColour (juce::Colour (0xffe6d6b5));
     g.fillEllipse (bounds);
-    g.setColour (juce::Colour (0xff9a7534));
+    g.setColour (juce::Colour (0xff8d6428));
     g.drawEllipse (bounds, 2.0f);
     juce::Path p;
     p.addCentredArc (centre.x, centre.y, radius * 0.72f, radius * 0.72f, 0.0f, rotaryStartAngle, angle, true);
-    g.setColour (juce::Colour (0xffe9d9ae));
+    g.setColour (juce::Colour (0xffb58a3b));
     g.strokePath (p, juce::PathStrokeType (2.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
     auto pointer = juce::Path();
     pointer.addRoundedRectangle (-1.5f, -radius * 0.65f, 3.0f, radius * 0.38f, 1.0f);
-    g.setColour (juce::Colour (0xff3a2b1c));
+    g.setColour (juce::Colour (0xfff5ead0));
     g.fillPath (pointer, juce::AffineTransform::rotation (angle).translated (centre.x, centre.y));
 }
 
 void ProjectTapeGhost60AudioProcessorEditor::VintageLookAndFeel::drawToggleButton (juce::Graphics& g, juce::ToggleButton& button, bool, bool)
 {
     auto area = button.getLocalBounds().toFloat().reduced (3.0f);
-    g.setColour (button.getToggleState() ? juce::Colour (0xffc4a45e) : juce::Colour (0xffe6d4a5));
+    g.setColour (button.getToggleState() ? juce::Colour (0xffd9b66e) : juce::Colour (0xffe6d4a5));
     g.fillRoundedRectangle (area, 4.0f);
     g.setColour (juce::Colour (0xfff0e0b8));
     g.drawRoundedRectangle (area, 4.0f, 1.2f);
@@ -53,7 +53,7 @@ void ProjectTapeGhost60AudioProcessorEditor::MeterComponent::paint (juce::Graphi
 
     auto drawMeter = [&g] (juce::Rectangle<float> r, float value, const juce::String& name)
     {
-        g.setColour (juce::Colour (0xff9a7534));
+        g.setColour (juce::Colour (0xff8d6428));
         g.drawRect (r.toNearestInt(), 1);
 
         auto inner = r.reduced (2.0f);
@@ -62,10 +62,10 @@ void ProjectTapeGhost60AudioProcessorEditor::MeterComponent::paint (juce::Graphi
         const float level = juce::jlimit (0.0f, 1.0f, value);
         auto fill = barArea.removeFromBottom (barArea.getHeight() * level);
 
-        g.setColour (juce::Colour (0xffc19a4d));
+        g.setColour (juce::Colour (0xffe6c77d));
         g.fillRect (fill);
 
-        g.setColour (juce::Colour (0xff3a2b1c));
+        g.setColour (juce::Colour (0xfff5ead0));
         g.setFont (juce::Font (juce::FontOptions (11.0f)));
         g.drawText (name, labelArea.toNearestInt(), juce::Justification::centred);
     };
@@ -90,15 +90,15 @@ void ProjectTapeGhost60AudioProcessorEditor::TransportComponent::paint (juce::Gr
 {
     g.fillAll (juce::Colour (0xff30251b));
     auto r = getLocalBounds().toFloat().reduced (6.0f);
-    g.setColour (juce::Colour (0xff9a7534));
+    g.setColour (juce::Colour (0xff8d6428));
     g.drawRoundedRectangle (r, 6.0f, 1.5f);
     auto cx = r.getX() + 20.0f + phase * (r.getWidth() - 40.0f);
-    g.setColour (juce::Colour (0xff3a2b1c));
+    g.setColour (juce::Colour (0xfff5ead0));
     g.fillEllipse (cx - 6.0f, r.getCentreY() - 6.0f, 12.0f, 12.0f);
     for (int i = 0; i < 3; ++i)
     {
         const float hx = r.getX() + 25.0f + headSeconds[(size_t) i] * 100.0f;
-        g.setColour (headEnabled[(size_t) i] ? juce::Colour (0xffc4a45e) : juce::Colour (0xff716044));
+        g.setColour (headEnabled[(size_t) i] ? juce::Colour (0xffd9b66e) : juce::Colour (0xff68502c));
         g.fillRect (hx, r.getY() + 8.0f, 4.0f, r.getHeight() - 16.0f);
     }
 }
@@ -113,19 +113,19 @@ ProjectTapeGhost60AudioProcessorEditor::ProjectTapeGhost60AudioProcessorEditor (
 
     title.setText ("TAPE GHOST 60", juce::dontSendNotification);
     title.setJustificationType (juce::Justification::centred);
-    title.setColour (juce::Label::textColourId, juce::Colour (0xff3a2b1c));
+    title.setColour (juce::Label::textColourId, juce::Colour (0xfff5ead0));
     title.setFont (juce::Font (juce::FontOptions (24.0f)));
     addAndMakeVisible (title);
 
     subtitle.setText ("VALVE TAPE ECHO  •  THREE PLAYBACK HEADS", juce::dontSendNotification);
     subtitle.setJustificationType (juce::Justification::centred);
-    subtitle.setColour (juce::Label::textColourId, juce::Colour (0xff9a7534));
+    subtitle.setColour (juce::Label::textColourId, juce::Colour (0xff8d6428));
     addAndMakeVisible (subtitle);
 
     auto setupGroup = [this] (juce::GroupComponent& group)
     {
-        group.setColour (juce::GroupComponent::outlineColourId, juce::Colour (0xff9a7534));
-        group.setColour (juce::GroupComponent::textColourId, juce::Colour (0xff3a2b1c));
+        group.setColour (juce::GroupComponent::outlineColourId, juce::Colour (0xff8d6428));
+        group.setColour (juce::GroupComponent::textColourId, juce::Colour (0xfff5ead0));
         addAndMakeVisible (group);
     };
 
@@ -141,7 +141,7 @@ ProjectTapeGhost60AudioProcessorEditor::ProjectTapeGhost60AudioProcessorEditor (
         s.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 80, 20);
         s.setName (text);
         s.setColour (juce::Slider::textBoxTextColourId, juce::Colours::black);
-        s.setColour (juce::Slider::textBoxBackgroundColourId, juce::Colour (0xffe9d9ae));
+        s.setColour (juce::Slider::textBoxBackgroundColourId, juce::Colour (0xffb58a3b));
         s.setColour (juce::Slider::textBoxOutlineColourId, juce::Colour (0xff463522));
     };
 
@@ -149,7 +149,7 @@ ProjectTapeGhost60AudioProcessorEditor::ProjectTapeGhost60AudioProcessorEditor (
     {
         l.setText (text, juce::dontSendNotification);
         l.setJustificationType (juce::Justification::centred);
-        l.setColour (juce::Label::textColourId, juce::Colour (0xff3a2b1c));
+        l.setColour (juce::Label::textColourId, juce::Colour (0xfff5ead0));
         l.setFont (juce::Font (juce::FontOptions (11.5f)));
         addAndMakeVisible (l);
     };
@@ -185,17 +185,17 @@ ProjectTapeGhost60AudioProcessorEditor::~ProjectTapeGhost60AudioProcessorEditor(
 void ProjectTapeGhost60AudioProcessorEditor::paint (juce::Graphics& g)
 {
     auto bounds = getLocalBounds().toFloat().reduced (4.0f);
-    g.fillAll (juce::Colour (0xffd8cba9));
-    g.setColour (juce::Colour (0xff9a7534));
+    g.fillAll (juce::Colour (0xff40372d));
+    g.setColour (juce::Colour (0xff8d6428));
     g.fillRoundedRectangle (bounds, 13.0f);
-    g.setColour (juce::Colour (0xff3d5870));
+    g.setColour (juce::Colour (0xffe8d8b8));
     g.drawRoundedRectangle (bounds.reduced (3.0f), 11.0f, 3.0f);
     auto face = bounds.reduced (13.0f);
-    g.setColour (juce::Colour (0xffe9d9ae));
+    g.setColour (juce::Colour (0xffb58a3b));
     g.fillRoundedRectangle (face, 8.0f);
-    g.setColour (juce::Colour (0xff9a7534));
+    g.setColour (juce::Colour (0xfff5ead0));
     g.drawRoundedRectangle (face, 8.0f, 1.5f);
-    // Four visible cabinet fasteners and a narrow blue enamel maker's strip.
+    // First-series reference: gold faceplate, white legends, dark cloth-covered case.
     for (auto point : { juce::Point<float> (face.getX() + 9.0f, face.getY() + 9.0f),
                         juce::Point<float> (face.getRight() - 9.0f, face.getY() + 9.0f),
                         juce::Point<float> (face.getX() + 9.0f, face.getBottom() - 9.0f),
@@ -207,7 +207,7 @@ void ProjectTapeGhost60AudioProcessorEditor::paint (juce::Graphics& g)
         g.drawLine (point.x - 1.8f, point.y, point.x + 1.8f, point.y, 1.0f);
     }
     auto logo = face.removeFromTop (5.0f);
-    g.setColour (juce::Colour (0xff3d5870));
+    g.setColour (juce::Colour (0xfff5ead0));
     g.fillRect (logo);
 }
 
