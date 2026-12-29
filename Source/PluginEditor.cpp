@@ -158,6 +158,8 @@ ProjectTapeGhost60AudioProcessorEditor::ProjectTapeGhost60AudioProcessorEditor (
     setupLabel (inputLabel, "INPUT"); setupLabel (outputLabel, "OUTPUT"); setupLabel (echoLabel, "ECHO"); setupLabel (sustainLabel, "SUSTAIN"); setupLabel (tapeAgeLabel, "TAPE AGE"); setupLabel (wowLabel, "WOW"); setupLabel (flutterLabel, "FLUTTER");
     addAndMakeVisible (head1); addAndMakeVisible (head2); addAndMakeVisible (head3); addAndMakeVisible (bypass);
     head1.setButtonText ("HEAD 1"); head2.setButtonText ("HEAD 2"); head3.setButtonText ("HEAD 3"); bypass.setButtonText ("BYPASS");
+    valve6BR8.setButtonText ("VALVE: ECC83 / 12AX7");
+    addAndMakeVisible (valve6BR8);
 
     inputGainAttachment  = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (processor.apvts, "INPUT", inputGain);
     echoLevelAttachment  = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (processor.apvts, "ECHO", echoLevel);
@@ -170,6 +172,7 @@ ProjectTapeGhost60AudioProcessorEditor::ProjectTapeGhost60AudioProcessorEditor (
     head2Attachment      = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (processor.apvts, "HEAD 2", head2);
     head3Attachment      = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (processor.apvts, "HEAD 3", head3);
     bypassAttachment     = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (processor.apvts, "BYPASS", bypass);
+    valve6BR8Attachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (processor.apvts, "VALVE 6BR8", valve6BR8);
 
     addAndMakeVisible (meters);
     addAndMakeVisible (transport);
@@ -248,7 +251,8 @@ void ProjectTapeGhost60AudioProcessorEditor::resized()
     ioContent.removeFromBottom (4);
     placeKnobWithLabel (ioContent.removeFromLeft (ioContent.getWidth() / 2), inputLabel, inputGain);
     placeKnobWithLabel (ioContent, outputLabel, outputGain);
-    bypass.setBounds (bypassArea.withSizeKeepingCentre (110, juce::jmin (28, bypassArea.getHeight())));
+    bypass.setBounds (bypassArea.withSizeKeepingCentre (100, juce::jmin (28, bypassArea.getHeight())));
+    valve6BR8.setBounds (ioGroup.getBounds().reduced (14, 22).removeFromBottom (28).withSizeKeepingCentre (190, 26));
 
     auto echoContent = echoGroup.getBounds().reduced (14, 22);
     placeKnobWithLabel (echoContent.removeFromLeft (echoContent.getWidth() / 2), echoLabel, echoLevel);
@@ -274,4 +278,5 @@ void ProjectTapeGhost60AudioProcessorEditor::timerCallback()
 {
     meters.setMeters (processor.getMeters());
     transport.setTransport (processor.getTransportPhase(), processor.getHeadPositionsSeconds(), processor.getHeadEnableStates());
+    valve6BR8.setButtonText (valve6BR8.getToggleState() ? "VALVE: 6BR8" : "VALVE: ECC83 / 12AX7");
 }
