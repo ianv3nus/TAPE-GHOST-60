@@ -7,22 +7,26 @@ namespace
     constexpr float tiny = 1.0e-20f;
     constexpr int estimatedReferenceHeads = 3;
 
-    // Copicat Mk I reference calibration (ESTIMATED, not a factory specification):
-    // A 24-inch endless loop is documented for the early machine. The exact motor
-    // speed and head-to-head dimensions have not been located in surviving public
-    // service data. For a historically plausible fixed-speed reconstruction we use
-    // 3.75 ips and nominal playback-head offsets of 0.5, 1.0 and 1.5 inches.
-    // Delay = tape travel distance / tape speed. Keep the assumptions explicit so
-    // these values are never mistaken for measured original-machine timings.
-    constexpr float estimatedTapeSpeedIps = 3.75f;
-    constexpr float inchesPerSecondToSeconds = 1.0f / estimatedTapeSpeedIps;
-    constexpr float estimatedHead1DistanceInches = 0.5f;
-    constexpr float estimatedHead2DistanceInches = 1.0f;
-    constexpr float estimatedHead3DistanceInches = 1.5f;
-    constexpr float estimatedHead1Seconds = estimatedHead1DistanceInches * inchesPerSecondToSeconds;
-    constexpr float estimatedHead2Seconds = estimatedHead2DistanceInches * inchesPerSecondToSeconds;
-    constexpr float estimatedHead3Seconds = estimatedHead3DistanceInches * inchesPerSecondToSeconds;
-    constexpr float maxHistoricalSeconds = 0.480f;
+    // Source-informed first-generation Copicat geometry reconstruction.
+    // Electronics & Music Maker (May 1983, p.33) describes the WEM Copicat as
+    // using a 15-inch tape loop and three replay heads at approximately 1-inch
+    // intervals. The surviving public sources do not state the original Mk I
+    // transport speed or the exact record-to-first-playback-head offset.
+    // For this fixed reconstruction, the first playback head is placed one
+    // documented interval downstream and the nominal transport speed is set to
+    // 15 ips (a period professional tape speed, but NOT verified as the Copicat
+    // motor speed). Result: 66.67 / 133.33 / 200.00 ms. These are explicit
+    // engineering reconstruction values, not factory-certified measurements.
+    constexpr float reconstructionTapeSpeedIps = 15.0f;
+    constexpr float inchesPerSecondToSeconds = 1.0f / reconstructionTapeSpeedIps;
+    constexpr float headSpacingInches = 1.0f;
+    constexpr float reconstructedHead1DistanceInches = headSpacingInches;
+    constexpr float reconstructedHead2DistanceInches = headSpacingInches * 2.0f;
+    constexpr float reconstructedHead3DistanceInches = headSpacingInches * 3.0f;
+    constexpr float reconstructedHead1Seconds = reconstructedHead1DistanceInches * inchesPerSecondToSeconds;
+    constexpr float reconstructedHead2Seconds = reconstructedHead2DistanceInches * inchesPerSecondToSeconds;
+    constexpr float reconstructedHead3Seconds = reconstructedHead3DistanceInches * inchesPerSecondToSeconds;
+    constexpr float maxHistoricalSeconds = 0.260f;
     constexpr float emphasisFreqHz = 3200.0f;
     constexpr float emphasisGainDb = 6.0f;
     constexpr float emphasisQ = 0.70710678f;
@@ -114,9 +118,9 @@ void ProjectTapeGhost60AudioProcessor::prepareToPlay (double sampleRate, int sam
     tempWetBuffer.setSize (2, juce::jmax (maxBlockSize, 1), false, false, true);
     tempDryBuffer.setSize (2, juce::jmax (maxBlockSize, 1), false, false, true);
 
-    fixedHeadSeconds[0] = estimatedHead1Seconds;
-    fixedHeadSeconds[1] = estimatedHead2Seconds;
-    fixedHeadSeconds[2] = estimatedHead3Seconds;
+    fixedHeadSeconds[0] = reconstructedHead1Seconds;
+    fixedHeadSeconds[1] = reconstructedHead2Seconds;
+    fixedHeadSeconds[2] = reconstructedHead3Seconds;
 
     updateFilters (currentSampleRate);
 
