@@ -314,8 +314,18 @@ float ProjectTapeGhost60AudioProcessor::processHead (int headIndex, float /*inpu
     float delaySamples = baseDelay + s.headDelayOffset[(size_t) headIndex] + wowSamples + flutterSamples;
     const float maxDelay = (float) (bufferLength - 4);
     bool crossedBufferSeam = false;
-    if (delaySamples < 1.0f) { delaySamples += maxDelay; crossedBufferSeam = true; }
-    else if (delaySamples > maxDelay) { delaySamples -= maxDelay; crossedBufferSeam = true; }
+    if (delaySamples < 1.0f)
+    {
+        delaySamples += maxDelay;
+        s.headDelayOffset[(size_t) headIndex] += maxDelay;
+        crossedBufferSeam = true;
+    }
+    else if (delaySamples > maxDelay)
+    {
+        delaySamples -= maxDelay;
+        s.headDelayOffset[(size_t) headIndex] -= maxDelay;
+        crossedBufferSeam = true;
+    }
     float delayed = readDelay (s, channelIndex, (double) delaySamples);
     auto& seamFade = s.headWrapFade[(size_t) headIndex];
     if (crossedBufferSeam)
