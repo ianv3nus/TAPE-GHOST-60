@@ -168,7 +168,7 @@ Implement a continuous stereo circular buffer large enough to cover the longest 
 ### Historical head geometry
 **Algorithm:** Fixed multi-head time geometry; provisional offsets are estimated until primary-source dimensions are found
 
-Use three fixed playback positions for the early Watkins Copicat Mk I reference. Public historical material confirms the endless tape loop, one record head, three playback heads and selectable delay lengths, but does not provide verified Mk I motor speed or measured head-to-head distances. The current reconstruction therefore uses an explicitly provisional calibration: 3.75 inches/second and nominal playback offsets of 0.5, 1.0 and 1.5 inches, yielding approximately 133.3, 266.7 and 400.0 ms. These are engineering estimates, not claimed factory timings. Do not expose delay-time controls. Replace the estimates only if a primary-source service drawing or physical measurement becomes available. All head times remain fixed apart from wow/flutter modulation; no user range control. Head selection must allow head 1, head 2, head 3, and sensible combinations (e.g. 1+2, 1+3, 2+3, 1+2+3).
+Use three fixed playback positions for the early Watkins Copicat Mk I reference. Public historical material confirms the endless tape loop, one record head, three playback heads and selectable delay lengths, but does not provide verified Mk I motor speed or measured head-to-head distances. A technical article in *Electronics & Music Maker* (May 1983, p.33) describes the WEM Copicat as using a 15-inch tape loop and three replay heads at approximately 1-inch intervals. The available public evidence does not specify the original first-generation motor speed or the exact record-to-first-playback-head offset. The current source-informed reconstruction therefore uses 1-inch, 2-inch and 3-inch nominal offsets and a 15 ips nominal transport reference, yielding 66.67, 133.33 and 200.00 ms. The 1-inch spacing is source-reported; 15 ips and the first-head origin are engineering assumptions, not factory-verified specifications. Do not expose delay-time controls. Replace the estimates only if a primary-source service drawing or physical measurement becomes available. All head times remain fixed apart from wow/flutter modulation; no user range control. Head selection must allow head 1, head 2, head 3, and sensible combinations (e.g. 1+2, 1+3, 2+3, 1+2+3).
 
 ### Valve input/output coloration
 **Algorithm:** Soft-clip nonlinearity with asymmetrical transfer and gentle harmonic enrichment
@@ -226,7 +226,7 @@ Implement bypass using ramped crossfades and internal state freezing/transport c
 | BYPASS | `BYPASS` | toggle | 0 – 1  | 0 | Click-free effect bypass with stable state preservation. |
 
 ## UI Layout
-Vintage late-1950s hardware panel with warm cream and aged gold typography, dark brown/black control surface, engraved legends, and rotary knob hardware styling
+First-series late-1950s hardware panel: dark cloth-covered case, gold faceplate, white legends, dark control details, and rotary knob hardware styling
 
 - **Input / Output:** `INPUT`, `OUTPUT`, `BYPASS`
 - **Echo / Feedback:** `ECHO`, `SUSTAIN`
@@ -279,7 +279,7 @@ Include input and output level meters, a tape transport visualization with movin
 - [ ] Historical specifications are fixed rather than adjustable, and any estimated parameters are clearly marked as estimated in the implementation documentation.
 - [ ] The target sound is an early British valve tape echo with warm valve coloration, organic magnetic saturation, soft high-frequency degradation, slight tape instability, naturally decaying repetitions, and distinctive multi-head rhythmic patterns.
 - [ ] The sound avoids modern pristine digital delay characteristics.
-- [ ] The interface uses the early Mk I visual language: cream/aged-gold cabinet and faceplate, a restrained blue enamel accent, dark engraved legends, and vintage rotary controls. It must not resemble a modern glossy plugin skin.
+- [ ] The interface uses the earliest 1958 first-series visual reference: dark cloth-covered case, gold faceplate, white lettering, and vintage rotary controls. Later blue-faced and cream/turquoise variants are not used as the primary visual target. It must not resemble a modern glossy plugin skin.
 - [ ] The interface uses vintage rotary knobs.
 - [ ] The interface clearly identifies three playback head selectors.
 - [ ] The interface includes a tape transport visualization.
