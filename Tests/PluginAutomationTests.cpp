@@ -87,6 +87,23 @@ namespace
         }
     }
 
+    void testFixedHeadTiming()
+    {
+        constexpr int blockSize = 256;
+        const std::array<double, 2> sampleRates { 44100.0, 48000.0 };
+        const std::array<float, 3> expected { 1.0f / 15.0f, 2.0f / 15.0f, 3.0f / 15.0f };
+
+        for (const auto sampleRate : sampleRates)
+        {
+            ProjectTapeGhost60AudioProcessor proc;
+            proc.prepareToPlay (sampleRate, blockSize);
+            const auto actual = proc.getHeadPositionsSeconds();
+            for (size_t i = 0; i < expected.size(); ++i)
+                expect (std::abs (actual[i] - expected[i]) < 1.0e-5f,
+                        "Fixed head timing mismatch at " + juce::String (sampleRate) + " Hz, head " + juce::String ((int) i + 1));
+        }
+    }
+
     void testAutomationSweep (double sampleRate)
     {
         constexpr int blockSize = 256;
@@ -255,7 +272,7 @@ namespace
             juce::MidiBuffer midi;
             double phase = 0.0;
 
-            // Asentar suavizadores, luego alimentar 2 bloques (~21 ms) de tono y medir la cola del cabezal 1 (~129 ms).
+            // Asentar suavizadores, alimentar 2 bloques de tono y medir la cola del cabezal 1 (~66.7 ms).
             for (int b = 0; b < 4; ++b)
             {
                 buffer.clear();
@@ -340,6 +357,7 @@ int main()
     juce::ScopedJuceInitialiser_GUI juceInit;
 
     testParameterInventory();
+    testFixedHeadTiming();
     testAutomationSweep (44100.0);
     testAutomationSweep (48000.0);
     testUnityBypassAndTailContinuity();
