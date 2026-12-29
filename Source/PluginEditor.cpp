@@ -154,12 +154,14 @@ ProjectTapeGhost60AudioProcessorEditor::ProjectTapeGhost60AudioProcessorEditor (
         addAndMakeVisible (l);
     };
 
-    setupSlider (inputGain, "INPUT"); setupSlider (echoLevel, "ECHO"); setupSlider (sustain, "SUSTAIN"); setupSlider (tapeAge, "TAPE AGE"); setupSlider (wow, "WOW"); setupSlider (flutter, "FLUTTER"); setupSlider (outputGain, "OUTPUT");
-    setupLabel (inputLabel, "INPUT"); setupLabel (outputLabel, "OUTPUT"); setupLabel (echoLabel, "ECHO"); setupLabel (sustainLabel, "SUSTAIN"); setupLabel (tapeAgeLabel, "TAPE AGE"); setupLabel (wowLabel, "WOW"); setupLabel (flutterLabel, "FLUTTER");
+    setupSlider (inputGain, "INPUT"); setupSlider (echoLevel, "ECHO"); setupSlider (sustain, "SUSTAIN"); setupSlider (tapeAge, "TAPE AGE"); setupSlider (wow, "WOW"); setupSlider (flutter, "FLUTTER"); setupSlider (outputGain, "OUTPUT"); setupSlider (head1Time, "HEAD 1 ms"); setupSlider (head2Time, "HEAD 2 ms"); setupSlider (head3Time, "HEAD 3 ms");
+    for (auto* s : { &head1Time, &head2Time, &head3Time }) { s->setRange (25.0, 1200.0, 0.1); s->setNumDecimalPlacesToDisplay (1); s->setTextValueSuffix (" ms"); }
+    setupLabel (inputLabel, "INPUT"); setupLabel (outputLabel, "OUTPUT"); setupLabel (echoLabel, "ECHO"); setupLabel (sustainLabel, "SUSTAIN"); setupLabel (tapeAgeLabel, "TAPE AGE"); setupLabel (wowLabel, "WOW"); setupLabel (flutterLabel, "FLUTTER"); setupLabel (head1TimeLabel, "HEAD 1 TIME"); setupLabel (head2TimeLabel, "HEAD 2 TIME"); setupLabel (head3TimeLabel, "HEAD 3 TIME");
     addAndMakeVisible (head1); addAndMakeVisible (head2); addAndMakeVisible (head3); addAndMakeVisible (bypass);
     head1.setButtonText ("HEAD 1"); head2.setButtonText ("HEAD 2"); head3.setButtonText ("HEAD 3"); bypass.setButtonText ("BYPASS");
     valve6BR8.setButtonText ("VALVE: ECC83 / 12AX7");
     addAndMakeVisible (valve6BR8);
+    tempoSync.setButtonText ("SYNC TO DAW TEMPO"); addAndMakeVisible (tempoSync);
 
     inputGainAttachment  = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (processor.apvts, "INPUT", inputGain);
     echoLevelAttachment  = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (processor.apvts, "ECHO", echoLevel);
@@ -173,6 +175,10 @@ ProjectTapeGhost60AudioProcessorEditor::ProjectTapeGhost60AudioProcessorEditor (
     head3Attachment      = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (processor.apvts, "HEAD 3", head3);
     bypassAttachment     = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (processor.apvts, "BYPASS", bypass);
     valve6BR8Attachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (processor.apvts, "VALVE 6BR8", valve6BR8);
+    head1TimeAttachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (processor.apvts, "HEAD 1 TIME", head1Time);
+    head2TimeAttachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (processor.apvts, "HEAD 2 TIME", head2Time);
+    head3TimeAttachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (processor.apvts, "HEAD 3 TIME", head3Time);
+    tempoSyncAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (processor.apvts, "TEMPO SYNC", tempoSync);
 
     addAndMakeVisible (meters);
     addAndMakeVisible (transport);
@@ -260,13 +266,22 @@ void ProjectTapeGhost60AudioProcessorEditor::resized()
     placeKnobWithLabel (echoContent, sustainLabel, sustain);
 
     auto headsContent = headsGroup.getBounds().reduced (20, 26);
-    const int btnGap = 8;
-    const int btnHeight = juce::jmin (32, (headsContent.getHeight() - btnGap * 2) / 3);
-    head1.setBounds (headsContent.removeFromTop (btnHeight));
-    headsContent.removeFromTop (btnGap);
-    head2.setBounds (headsContent.removeFromTop (btnHeight));
-    headsContent.removeFromTop (btnGap);
-    head3.setBounds (headsContent.removeFromTop (btnHeight));
+    auto syncArea = headsContent.removeFromBottom (28);
+    tempoSync.setBounds (syncArea.withSizeKeepingCentre (180, 26));
+    headsContent.removeFromBottom (5);
+    const int headCol = headsContent.getWidth() / 3;
+    auto headCell1 = headsContent.removeFromLeft (headCol).reduced (3, 0);
+    auto headCell2 = headsContent.removeFromLeft (headCol).reduced (3, 0);
+    auto headCell3 = headsContent.reduced (3, 0);
+    auto placeHead = [&] (juce::Rectangle<int> cell, juce::ToggleButton& button, juce::Label& label, juce::Slider& slider)
+    {
+        button.setBounds (cell.removeFromTop (28));
+        cell.removeFromTop (4);
+        placeKnobWithLabel (cell, label, slider);
+    };
+    placeHead (headCell1, head1, head1TimeLabel, head1Time);
+    placeHead (headCell2, head2, head2TimeLabel, head2Time);
+    placeHead (headCell3, head3, head3TimeLabel, head3Time);
 
     auto tapeContent = tapeGroup.getBounds().reduced (18, 22);
     const int tapeColWidth = tapeContent.getWidth() / 3;
