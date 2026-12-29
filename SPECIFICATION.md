@@ -222,6 +222,7 @@ Implement bypass using ramped crossfades and internal state freezing/transport c
 | TAPE AGE | `TAPE AGE` | knob | 0 – 100 % | 18 | Increases tape wear, high-frequency loss, compression, hiss, and degradation on repeated passes. |
 | WOW | `WOW` | knob | 0 – 100 % | 12 | Controls slow tape-speed modulation and low-frequency transport drift. |
 | FLUTTER | `FLUTTER` | knob | 0 – 100 % | 8 | Controls faster capstan irregularity and high-rate tape speed variation. |
+| TAPE SPEED | `TAPE SPEED` | knob | 0.5× – 2.0× | 1.0× | Variable playback transport speed; smoothly changes read-head rate and produces continuous Doppler pitch movement, with corresponding repeat-time change. |
 | OUTPUT | `OUTPUT` | knob | -24 – 24 dB | 0 | Final output trim after tape coloration and echo summing. |
 | BYPASS | `BYPASS` | toggle | 0 – 1  | 0 | Click-free effect bypass with stable state preservation. |
 | VALVE 6BR8 | `VALVE 6BR8` | toggle | 0 – 1 | 0 | Selects the later 6BR8 record/oscillator-stage voicing; off selects early ECC83/12AX7 voicing. |
@@ -274,7 +275,7 @@ Include input and output level meters, a tape transport visualization with movin
 - [ ] Slight mechanical instability is implemented.
 - [ ] Independent recording coloration and playback coloration are implemented.
 - [ ] The feedback path passes through the simulated tape recording and playback stages on every repetition.
-- [ ] The control set includes INPUT, ECHO, SUSTAIN, HEAD 1, HEAD 2, HEAD 3, TAPE AGE, WOW, FLUTTER, OUTPUT, and BYPASS.
+- [ ] The control set includes INPUT, ECHO, SUSTAIN, HEAD 1, HEAD 2, HEAD 3, independent HEAD TIME controls, TEMPO SYNC, TAPE AGE, WOW, FLUTTER, TAPE SPEED, OUTPUT, and BYPASS.
 - [ ] Head selection supports individual heads and combinations where technically appropriate.
 - [ ] No undocumented or invented delay-time range control is exposed to the user.
 - [ ] Historical specifications are fixed rather than adjustable, and any estimated parameters are clearly marked as estimated in the implementation documentation.
