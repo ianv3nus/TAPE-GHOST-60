@@ -7,13 +7,22 @@ namespace
     constexpr float tiny = 1.0e-20f;
     constexpr int estimatedReferenceHeads = 3;
 
-    // Estimated historical geometry based on early British multi-head tape echo layouts.
-    // The exact commercial geometry is not fully documented in the request; these are
-    // fixed calibrated estimates and intentionally not user-adjustable.
-    constexpr float estimatedHead1Seconds48k = 0.129f;
-    constexpr float estimatedHead2Seconds48k = 0.258f;
-    constexpr float estimatedHead3Seconds48k = 0.387f;
-    constexpr float maxHistoricalSeconds48k = 0.460f;
+    // Copicat Mk I reference calibration (ESTIMATED, not a factory specification):
+    // A 24-inch endless loop is documented for the early machine. The exact motor
+    // speed and head-to-head dimensions have not been located in surviving public
+    // service data. For a historically plausible fixed-speed reconstruction we use
+    // 3.75 ips and nominal playback-head offsets of 0.5, 1.0 and 1.5 inches.
+    // Delay = tape travel distance / tape speed. Keep the assumptions explicit so
+    // these values are never mistaken for measured original-machine timings.
+    constexpr float estimatedTapeSpeedIps = 3.75f;
+    constexpr float inchesPerSecondToSeconds = 1.0f / estimatedTapeSpeedIps;
+    constexpr float estimatedHead1DistanceInches = 0.5f;
+    constexpr float estimatedHead2DistanceInches = 1.0f;
+    constexpr float estimatedHead3DistanceInches = 1.5f;
+    constexpr float estimatedHead1Seconds = estimatedHead1DistanceInches * inchesPerSecondToSeconds;
+    constexpr float estimatedHead2Seconds = estimatedHead2DistanceInches * inchesPerSecondToSeconds;
+    constexpr float estimatedHead3Seconds = estimatedHead3DistanceInches * inchesPerSecondToSeconds;
+    constexpr float maxHistoricalSeconds = 0.480f;
     constexpr float emphasisFreqHz = 3200.0f;
     constexpr float emphasisGainDb = 6.0f;
     constexpr float emphasisQ = 0.70710678f;
@@ -70,7 +79,7 @@ void ProjectTapeGhost60AudioProcessor::prepareToPlay (double sampleRate, int sam
 {
     currentSampleRate = juce::jmax (1.0, sampleRate);
     maxBlockSize = juce::jmax (1, samplesPerBlockExpected);
-    bufferLength = (int) std::ceil (currentSampleRate * maxHistoricalSeconds48k) + maxBlockSize + 8;
+    bufferLength = (int) std::ceil (currentSampleRate * maxHistoricalSeconds) + maxBlockSize + 8;
     bufferLength = juce::jmax (bufferLength, 4096);
 
     for (size_t chIdx = 0; chIdx < channels.size(); ++chIdx)
@@ -105,9 +114,9 @@ void ProjectTapeGhost60AudioProcessor::prepareToPlay (double sampleRate, int sam
     tempWetBuffer.setSize (2, juce::jmax (maxBlockSize, 1), false, false, true);
     tempDryBuffer.setSize (2, juce::jmax (maxBlockSize, 1), false, false, true);
 
-    fixedHeadSeconds[0] = estimatedHead1Seconds48k;
-    fixedHeadSeconds[1] = estimatedHead2Seconds48k;
-    fixedHeadSeconds[2] = estimatedHead3Seconds48k;
+    fixedHeadSeconds[0] = estimatedHead1Seconds;
+    fixedHeadSeconds[1] = estimatedHead2Seconds;
+    fixedHeadSeconds[2] = estimatedHead3Seconds;
 
     updateFilters (currentSampleRate);
 
