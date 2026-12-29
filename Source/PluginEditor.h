@@ -67,14 +67,14 @@ private:
 
     juce::Slider inputGain, echoLevel, sustain, tapeAge, wow, flutter, outputGain;
     juce::Label inputLabel, echoLabel, sustainLabel, tapeAgeLabel, wowLabel, flutterLabel, outputLabel;
-    juce::ToggleButton head1, head2, head3, bypass;
+    juce::ToggleButton head1, head2, head3, bypass, valve6BR8;
     juce::Slider::SliderStyle knobStyle = juce::Slider::RotaryVerticalDrag;
 
     MeterComponent meters;
     TransportComponent transport;
 
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> inputGainAttachment, echoLevelAttachment, sustainAttachment, tapeAgeAttachment, wowAttachment, flutterAttachment, outputGainAttachment;
-    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> head1Attachment, head2Attachment, head3Attachment, bypassAttachment;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> head1Attachment, head2Attachment, head3Attachment, bypassAttachment, valve6BR8Attachment;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ProjectTapeGhost60AudioProcessorEditor)
 };
