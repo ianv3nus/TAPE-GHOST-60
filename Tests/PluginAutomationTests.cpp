@@ -107,22 +107,26 @@ namespace
 
         for (const char* id : ids)
         {
-            for (float v : steps)
+            // HEAD 1-3 y BYPASS son parámetros booleanos: sólo tienen dos estados válidos.
+            const bool isBool = juce::String (id).startsWith ("HEAD") || juce::String (id) == "BYPASS";
+            const std::vector<float> parameterSteps = isBool
+                ? std::vector<float> { 0.0f, 1.0f }
+                : std::vector<float> (steps.begin(), steps.end());
+
+            for (float v : parameterSteps)
             {
                 setParamNorm (proc, id, v);
                 if (auto* p = proc.apvts.getParameter (id))
-                {
-                    const bool isBool = juce::String (id).startsWith ("HEAD") || juce::String (id) == "BYPASS";
-                    const float expected = isBool ? (v >= 0.5f ? 1.0f : 0.0f) : v;
-                    expect (std::abs (p->getValue() - expected) < 0.02f,
+                    expect (std::abs (p->getValue() - v) < 0.02f,
                             juce::String ("Automation value mismatch for ") + id + " @ " + juce::String (sampleRate));
-                }
 
                 for (int b = 0; b < 6; ++b)
                 {
                     fillSine (buffer, sampleRate, 440.0, 0.35f, phase);
                     proc.processBlock (buffer, midi);
-                    expect (bufferIsFiniteAndBounded (buffer),
+                    // +24 dB de OUTPUT puede superar 8.0 sin ser inestable; conservar
+                    // un límite amplio y explícito para detectar NaN/Inf o runaway real.
+                    expect (bufferIsFiniteAndBounded (buffer, 32.0f),
                             juce::String ("Non-finite or unbounded output while automating ") + id + " @ " + juce::String (sampleRate));
                 }
             }
