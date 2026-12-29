@@ -224,11 +224,12 @@ Implement bypass using ramped crossfades and internal state freezing/transport c
 | FLUTTER | `FLUTTER` | knob | 0 – 100 % | 8 | Controls faster capstan irregularity and high-rate tape speed variation. |
 | OUTPUT | `OUTPUT` | knob | -24 – 24 dB | 0 | Final output trim after tape coloration and echo summing. |
 | BYPASS | `BYPASS` | toggle | 0 – 1  | 0 | Click-free effect bypass with stable state preservation. |
+| VALVE 6BR8 | `VALVE 6BR8` | toggle | 0 – 1 | 0 | Selects the later 6BR8 record/oscillator-stage voicing; off selects early ECC83/12AX7 voicing. |
 
 ## UI Layout
 First-series late-1950s hardware panel: dark cloth-covered case, gold faceplate, white legends, dark control details, and rotary knob hardware styling
 
-- **Input / Output:** `INPUT`, `OUTPUT`, `BYPASS`
+- **Input / Output:** `INPUT`, `OUTPUT`, `BYPASS`, `VALVE 6BR8` (ECC83/12AX7 ↔ 6BR8 revision switch)
 - **Echo / Feedback:** `ECHO`, `SUSTAIN`
 - **Playback Heads:** `HEAD 1`, `HEAD 2`, `HEAD 3`
 - **Tape Character:** `TAPE AGE`, `WOW`, `FLUTTER`
