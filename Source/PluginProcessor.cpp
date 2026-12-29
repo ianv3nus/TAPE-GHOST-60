@@ -58,6 +58,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout ProjectTapeGhost60AudioProce
     params.push_back (std::make_unique<juce::AudioParameterFloat>  (juce::ParameterID { "OUTPUT", 1 },    "OUTPUT",   juce::NormalisableRange<float> (-24.0f, 24.0f, 0.01f), 0.0f));
     params.push_back (std::make_unique<juce::AudioParameterBool>   (juce::ParameterID { "BYPASS", 1 },    "BYPASS",   false));
     params.push_back (std::make_unique<juce::AudioParameterBool>   (juce::ParameterID { "VALVE 6BR8", 1 }, "VALVE 6BR8", false));
+    params.push_back (std::make_unique<juce::AudioParameterFloat>  (juce::ParameterID { "HEAD 1 TIME", 1 }, "HEAD 1 TIME", juce::NormalisableRange<float> (25.0f, 1200.0f, 0.1f), 66.67f));
+    params.push_back (std::make_unique<juce::AudioParameterFloat>  (juce::ParameterID { "HEAD 2 TIME", 1 }, "HEAD 2 TIME", juce::NormalisableRange<float> (25.0f, 1200.0f, 0.1f), 133.33f));
+    params.push_back (std::make_unique<juce::AudioParameterFloat>  (juce::ParameterID { "HEAD 3 TIME", 1 }, "HEAD 3 TIME", juce::NormalisableRange<float> (25.0f, 1200.0f, 0.1f), 200.0f));
+    params.push_back (std::make_unique<juce::AudioParameterBool>   (juce::ParameterID { "TEMPO SYNC", 1 }, "TEMPO SYNC", false));
     return { params.begin(), params.end() };
 }
 
@@ -119,9 +123,9 @@ void ProjectTapeGhost60AudioProcessor::prepareToPlay (double sampleRate, int sam
     tempWetBuffer.setSize (2, juce::jmax (maxBlockSize, 1), false, false, true);
     tempDryBuffer.setSize (2, juce::jmax (maxBlockSize, 1), false, false, true);
 
-    fixedHeadSeconds[0] = reconstructedHead1Seconds;
-    fixedHeadSeconds[1] = reconstructedHead2Seconds;
-    fixedHeadSeconds[2] = reconstructedHead3Seconds;
+    fixedHeadSeconds[0] = apvts.getRawParameterValue ("HEAD 1 TIME")->load() * 0.001f;
+    fixedHeadSeconds[1] = apvts.getRawParameterValue ("HEAD 2 TIME")->load() * 0.001f;
+    fixedHeadSeconds[2] = apvts.getRawParameterValue ("HEAD 3 TIME")->load() * 0.001f;
 
     updateFilters (currentSampleRate);
 
@@ -343,6 +347,18 @@ void ProjectTapeGhost60AudioProcessor::processBlock (juce::AudioBuffer<float>& b
 {
     juce::ScopedNoDenormals noDenormals;
     const int numSamples = buffer.getNumSamples();
+    const bool tempoSync = apvts.getRawParameterValue ("TEMPO SYNC")->load (std::memory_order_relaxed) > 0.5f;
+    double hostBpm = 120.0;
+    if (auto* playHead = getPlayHead())
+        if (auto position = playHead->getPosition())
+            if (auto bpm = position->getBpm())
+                hostBpm = juce::jlimit (20.0, 400.0, *bpm);
+    const char* timeIds[3] = { "HEAD 1 TIME", "HEAD 2 TIME", "HEAD 3 TIME" };
+    for (int h = 0; h < numHeads; ++h)
+    {
+        const double freeSeconds = apvts.getRawParameterValue (timeIds[h])->load (std::memory_order_relaxed) * 0.001;
+        fixedHeadSeconds[h] = (float) (tempoSync ? freeSeconds * 120.0 / hostBpm : freeSeconds);
+    }
     if (numSamples <= 0 || bufferLength <= 4)
         return;
 
