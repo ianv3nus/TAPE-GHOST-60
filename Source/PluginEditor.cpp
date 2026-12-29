@@ -154,9 +154,10 @@ ProjectTapeGhost60AudioProcessorEditor::ProjectTapeGhost60AudioProcessorEditor (
         addAndMakeVisible (l);
     };
 
-    setupSlider (inputGain, "INPUT"); setupSlider (echoLevel, "ECHO"); setupSlider (sustain, "SUSTAIN"); setupSlider (tapeAge, "TAPE AGE"); setupSlider (wow, "WOW"); setupSlider (flutter, "FLUTTER"); setupSlider (outputGain, "OUTPUT"); setupSlider (head1Time, "HEAD 1 ms"); setupSlider (head2Time, "HEAD 2 ms"); setupSlider (head3Time, "HEAD 3 ms");
+    setupSlider (inputGain, "INPUT"); setupSlider (echoLevel, "ECHO"); setupSlider (sustain, "SUSTAIN"); setupSlider (tapeAge, "TAPE AGE"); setupSlider (wow, "WOW"); setupSlider (flutter, "FLUTTER"); setupSlider (outputGain, "OUTPUT"); setupSlider (head1Time, "HEAD 1 ms"); setupSlider (head2Time, "HEAD 2 ms"); setupSlider (head3Time, "HEAD 3 ms"); setupSlider (tapeSpeed, "TAPE SPEED");
+    tapeSpeed.setRange (0.5, 2.0, 0.001); tapeSpeed.setNumDecimalPlacesToDisplay (2); tapeSpeed.setTextValueSuffix (" x");
     for (auto* s : { &head1Time, &head2Time, &head3Time }) { s->setRange (25.0, 1200.0, 0.1); s->setNumDecimalPlacesToDisplay (1); s->setTextValueSuffix (" ms"); }
-    setupLabel (inputLabel, "INPUT"); setupLabel (outputLabel, "OUTPUT"); setupLabel (echoLabel, "ECHO"); setupLabel (sustainLabel, "SUSTAIN"); setupLabel (tapeAgeLabel, "TAPE AGE"); setupLabel (wowLabel, "WOW"); setupLabel (flutterLabel, "FLUTTER"); setupLabel (head1TimeLabel, "HEAD 1 TIME"); setupLabel (head2TimeLabel, "HEAD 2 TIME"); setupLabel (head3TimeLabel, "HEAD 3 TIME");
+    setupLabel (inputLabel, "INPUT"); setupLabel (outputLabel, "OUTPUT"); setupLabel (echoLabel, "ECHO"); setupLabel (sustainLabel, "SUSTAIN"); setupLabel (tapeAgeLabel, "TAPE AGE"); setupLabel (wowLabel, "WOW"); setupLabel (flutterLabel, "FLUTTER"); setupLabel (head1TimeLabel, "HEAD 1 TIME"); setupLabel (head2TimeLabel, "HEAD 2 TIME"); setupLabel (head3TimeLabel, "HEAD 3 TIME"); setupLabel (tapeSpeedLabel, "TAPE SPEED");
     addAndMakeVisible (head1); addAndMakeVisible (head2); addAndMakeVisible (head3); addAndMakeVisible (bypass);
     head1.setButtonText ("HEAD 1"); head2.setButtonText ("HEAD 2"); head3.setButtonText ("HEAD 3"); bypass.setButtonText ("BYPASS");
     valve6BR8.setButtonText ("VALVE: ECC83 / 12AX7");
@@ -178,6 +179,7 @@ ProjectTapeGhost60AudioProcessorEditor::ProjectTapeGhost60AudioProcessorEditor (
     head1TimeAttachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (processor.apvts, "HEAD 1 TIME", head1Time);
     head2TimeAttachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (processor.apvts, "HEAD 2 TIME", head2Time);
     head3TimeAttachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (processor.apvts, "HEAD 3 TIME", head3Time);
+    tapeSpeedAttachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (processor.apvts, "TAPE SPEED", tapeSpeed);
     tempoSyncAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (processor.apvts, "TEMPO SYNC", tempoSync);
 
     addAndMakeVisible (meters);
@@ -285,9 +287,11 @@ void ProjectTapeGhost60AudioProcessorEditor::resized()
 
     auto tapeContent = tapeGroup.getBounds().reduced (18, 22);
     const int tapeColWidth = tapeContent.getWidth() / 3;
-    placeKnobWithLabel (tapeContent.removeFromLeft (tapeColWidth).reduced (6, 0), tapeAgeLabel, tapeAge);
-    placeKnobWithLabel (tapeContent.removeFromLeft (tapeColWidth).reduced (6, 0), wowLabel, wow);
-    placeKnobWithLabel (tapeContent.reduced (6, 0), flutterLabel, flutter);
+    const int tapeColWidth = tapeContent.getWidth() / 4;
+    placeKnobWithLabel (tapeContent.removeFromLeft (tapeColWidth).reduced (4, 0), tapeAgeLabel, tapeAge);
+    placeKnobWithLabel (tapeContent.removeFromLeft (tapeColWidth).reduced (4, 0), wowLabel, wow);
+    placeKnobWithLabel (tapeContent.removeFromLeft (tapeColWidth).reduced (4, 0), flutterLabel, flutter);
+    placeKnobWithLabel (tapeContent.reduced (4, 0), tapeSpeedLabel, tapeSpeed);
 }
 
 void ProjectTapeGhost60AudioProcessorEditor::timerCallback()
