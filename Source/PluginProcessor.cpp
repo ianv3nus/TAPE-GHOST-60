@@ -110,6 +110,8 @@ void ProjectTapeGhost60AudioProcessor::prepareToPlay (double sampleRate, int sam
         ch.state.echoLevel.reset (currentSampleRate, 0.02);
         ch.state.sustain.reset (currentSampleRate, 0.02);
         for (auto& offset : ch.state.headDelayOffset) offset = 0.0f;
+        for (auto& fade : ch.state.headWrapFade) fade = 0.0f;
+        for (auto& sample : ch.state.headLastSample) sample = 0.0f;
         ch.state.tapeAge.reset (currentSampleRate, 0.02);
         ch.state.wow.reset (currentSampleRate, 0.02);
         ch.state.flutter.reset (currentSampleRate, 0.02);
@@ -128,6 +130,13 @@ void ProjectTapeGhost60AudioProcessor::prepareToPlay (double sampleRate, int sam
     fixedHeadSeconds[0] = apvts.getRawParameterValue ("HEAD 1 TIME")->load() * 0.001f;
     fixedHeadSeconds[1] = apvts.getRawParameterValue ("HEAD 2 TIME")->load() * 0.001f;
     fixedHeadSeconds[2] = apvts.getRawParameterValue ("HEAD 3 TIME")->load() * 0.001f;
+    for (auto& ch : channels)
+        for (int h = 0; h < numHeads; ++h)
+        {
+            auto& smoothedTime = ch.state.headTime[(size_t) h];
+            smoothedTime.reset (currentSampleRate, 0.035);
+            smoothedTime.setCurrentAndTargetValue (fixedHeadSeconds[h]);
+        }
 
     tapeSpeed.reset (currentSampleRate, 0.12);
     tapeSpeed.setCurrentAndTargetValue (apvts.getRawParameterValue ("TAPE SPEED")->load());
@@ -240,9 +249,14 @@ float ProjectTapeGhost60AudioProcessor::softClipValve (float x, float drive) noe
 
 float ProjectTapeGhost60AudioProcessor::saturateTape (float x, float drive, float compression) noexcept
 {
-    const float k = 0.6f + 2.2f * drive + 1.8f * compression;
-    const float soft = x / (1.0f + k * std::abs (x));
-    return soft * (0.9f + 0.12f * drive);
+    // Smooth, level-normalised magnetic-style saturation. The small even-order
+    // term introduces a restrained asymmetry instead of the hard rational knee
+    // that made transients sound clipped and overly digital.
+    const float amount = 1.0f + 0.35f * juce::jmax (0.0f, drive)
+                               + 0.25f * juce::jmax (0.0f, compression);
+    const float asymmetry = 0.018f * juce::jlimit (0.0f, 2.0f, compression);
+    const float reference = juce::jmax (0.001f, std::tanh (amount + asymmetry));
+    return std::tanh (amount * x + asymmetry * x * x) / reference;
 }
 
 float ProjectTapeGhost60AudioProcessor::hermite4 (float ym1, float y0, float y1, float y2, float frac) noexcept
@@ -280,8 +294,10 @@ float ProjectTapeGhost60AudioProcessor::generateNoise (TapeChannelState& s) noex
     s.noiseState = state;
 
     const float u = static_cast<float> (state >> 8) * (1.0f / 8388608.0f) - 1.0f;
+    // Tape hiss is broadband/high-frequency noise, not low-frequency rumble.
+    // A one-pole high-pass removes DC/slow drift while retaining a soft noise bed.
     s.lpfState = 0.995f * s.lpfState + 0.005f * u;
-    return s.lpfState;
+    return (u - s.lpfState) * 2.5f;
 }
 
 float ProjectTapeGhost60AudioProcessor::processHead (int headIndex, float /*input*/, float feedbackSample, int channelIndex, float age, float speedRatio) noexcept
@@ -289,7 +305,7 @@ float ProjectTapeGhost60AudioProcessor::processHead (int headIndex, float /*inpu
     auto& ch = channels[(size_t) channelIndex];
     auto& s = ch.state;
 
-    const float headSeconds = fixedHeadSeconds[(size_t) headIndex];
+    const float headSeconds = s.headTime[(size_t) headIndex].getNextValue();
     const float wowDepth = 0.0008f + 0.0050f * ch.state.wow.getCurrentValue();
     const float flutterDepth = 0.0002f + 0.0022f * ch.state.flutter.getCurrentValue();
     const float wowSamples = wowDepth * std::sin (s.wowPhase + 0.17f * headIndex) * (float) currentSampleRate;
@@ -297,9 +313,21 @@ float ProjectTapeGhost60AudioProcessor::processHead (int headIndex, float /*inpu
     const float baseDelay = (float) (currentSampleRate * headSeconds);
     float delaySamples = baseDelay + s.headDelayOffset[(size_t) headIndex] + wowSamples + flutterSamples;
     const float maxDelay = (float) (bufferLength - 4);
-    while (delaySamples < 1.0f) delaySamples += maxDelay;
-    while (delaySamples > maxDelay) delaySamples -= maxDelay;
-    const float delayed = readDelay (s, channelIndex, (double) delaySamples);
+    bool crossedBufferSeam = false;
+    if (delaySamples < 1.0f) { delaySamples += maxDelay; crossedBufferSeam = true; }
+    else if (delaySamples > maxDelay) { delaySamples -= maxDelay; crossedBufferSeam = true; }
+    float delayed = readDelay (s, channelIndex, (double) delaySamples);
+    auto& seamFade = s.headWrapFade[(size_t) headIndex];
+    if (crossedBufferSeam)
+        seamFade = 1.0f;
+    if (seamFade > 0.0f)
+    {
+        // 5 ms seam crossfade prevents a discontinuity when the virtual tape
+        // loop wraps during a large varispeed change.
+        delayed = s.headLastSample[(size_t) headIndex] * seamFade + delayed * (1.0f - seamFade);
+        seamFade = juce::jmax (0.0f, seamFade - 1.0f / (0.005f * (float) currentSampleRate));
+    }
+    s.headLastSample[(size_t) headIndex] = delayed;
     // A moving playback head reads the recorded loop at the tape transport rate.
     // The accumulated fractional offset creates the continuous Doppler/pitch glide
     // heard when the user changes tape speed, rather than merely changing echo time.
@@ -371,6 +399,8 @@ void ProjectTapeGhost60AudioProcessor::processBlock (juce::AudioBuffer<float>& b
     {
         const double freeSeconds = apvts.getRawParameterValue (timeIds[h])->load (std::memory_order_relaxed) * 0.001;
         fixedHeadSeconds[h] = (float) (tempoSync ? freeSeconds * 120.0 / hostBpm : freeSeconds);
+        for (auto& ch : channels)
+            ch.state.headTime[(size_t) h].setTargetValue (fixedHeadSeconds[h]);
     }
     if (numSamples <= 0 || bufferLength <= 4)
         return;
