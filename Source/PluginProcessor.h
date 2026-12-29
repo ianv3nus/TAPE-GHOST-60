@@ -75,6 +75,7 @@ private:
         float wowPhase = 0.0f;
         float lpfState = 0.0f;
         float feedbackState = 0.0f;
+        std::array<float, numHeads> headDelayOffset { 0.0f, 0.0f, 0.0f };
         float envelopeState = 0.0f;
         juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> inputGainDb;
         juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> outputGainDb;
@@ -125,6 +126,7 @@ private:
     juce::AudioBuffer<float> tempWetBuffer;
     juce::AudioBuffer<float> tempDryBuffer;
     MeterValues meters;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> tapeSpeed;
     std::atomic<float> transportPhase { 0.0f };
     float fixedHeadSeconds[numHeads] = { 0.0f, 0.0f, 0.0f };
     int currentProgram = 0;
