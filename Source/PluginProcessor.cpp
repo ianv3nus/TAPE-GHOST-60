@@ -57,6 +57,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout ProjectTapeGhost60AudioProce
     params.push_back (std::make_unique<juce::AudioParameterFloat>  (juce::ParameterID { "FLUTTER", 1 },   "FLUTTER",  juce::NormalisableRange<float> (0.0f, 100.0f, 0.01f), 8.0f));
     params.push_back (std::make_unique<juce::AudioParameterFloat>  (juce::ParameterID { "OUTPUT", 1 },    "OUTPUT",   juce::NormalisableRange<float> (-24.0f, 24.0f, 0.01f), 0.0f));
     params.push_back (std::make_unique<juce::AudioParameterBool>   (juce::ParameterID { "BYPASS", 1 },    "BYPASS",   false));
+    params.push_back (std::make_unique<juce::AudioParameterBool>   (juce::ParameterID { "VALVE 6BR8", 1 }, "VALVE 6BR8", false));
     return { params.begin(), params.end() };
 }
 
@@ -400,6 +401,9 @@ void ProjectTapeGhost60AudioProcessor::processBlock (juce::AudioBuffer<float>& b
             else
                 peakInR = juce::jmax (inAbs, peakInR * meterRelease);
 
+            const bool use6BR8 = apvts.getRawParameterValue ("VALVE 6BR8")->load (std::memory_order_relaxed) > 0.5f;
+            const float valveDrive = use6BR8 ? 0.72f : 0.88f;
+            const float valveBias = use6BR8 ? 0.018f : 0.035f;
             const float inGain = std::pow (10.0f, s.inputGainDb.getNextValue() / 20.0f);
             const float outGain = std::pow (10.0f, s.outputGainDb.getNextValue() / 20.0f);
             const float echo = s.echoLevel.getNextValue();
@@ -414,7 +418,7 @@ void ProjectTapeGhost60AudioProcessor::processBlock (juce::AudioBuffer<float>& b
             s.driftState = 0.9999f * s.driftState + 0.0001f * ((generateNoise (s) * 0.0002f) + (wow * 0.0004f));
 
             float x = dry * inGain;
-            x = softClipValve (x, 0.8f + 1.8f * inGain);
+            x = softClipValve (x + valveBias, (0.8f + 1.8f * inGain) * valveDrive) - valveBias;
             x = dsp.preEmphasis.process (x);
 
             const float absX = std::abs (x);
@@ -423,7 +427,7 @@ void ProjectTapeGhost60AudioProcessor::processBlock (juce::AudioBuffer<float>& b
             const float dynComp = juce::jlimit (0.0f, 1.0f, s.envelopeState * (0.35f + 0.65f * sustain));
 
             x = saturateTape (x, 0.25f + 1.3f * sustain, 0.1f + 1.2f * age + 0.5f * dynComp) / (1.0f + 0.25f * dynComp);
-            x = softClipValve (x, 0.4f + 1.0f * sustain);
+            x = softClipValve (x + valveBias, (0.4f + 1.0f * sustain) * valveDrive) - valveBias;
 
             const float fb = juce::jlimit (0.0f, 0.985f, 0.12f + 0.78f * sustain);
             const float ownFb   = (ch == 0) ? fbPrevL : fbPrevR;
@@ -431,7 +435,7 @@ void ProjectTapeGhost60AudioProcessor::processBlock (juce::AudioBuffer<float>& b
             const float regeneration = (0.94f * ownFb + 0.06f * crossFb) * fb;
             float record = x + regeneration;
             record = saturateTape (record, 0.45f + 1.4f * sustain, 0.15f + 1.4f * age + 0.4f * dynComp);
-            record = softClipValve (record, 0.7f + 1.5f * age);
+            record = softClipValve (record + valveBias, (0.7f + 1.5f * age) * valveDrive) - valveBias;
 
             const int writeIndex = s.writeIndex;
             s.buffer[(size_t) writeIndex] = record + tiny;
