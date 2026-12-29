@@ -1,0 +1,71 @@
+name: TAPE GHOST 60 - Windows VST3
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "CMakeLists.txt"
+      - "Source/**"
+      - "Tests/**"
+      - ".github/workflows/build-windows.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tape-ghost-60-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-windows:
+    name: Build VST3 (Windows x64 / VS 2022)
+    runs-on: windows-2022
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure CMake with JUCE 8.0.4
+        shell: pwsh
+        run: |
+          cmake --version
+          cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DPTG60_BUILD_TESTS=ON -DJUCE_BUILD_EXTRAS=OFF -DJUCE_BUILD_EXAMPLES=OFF
+
+      - name: Build VST3 and automated tests
+        shell: pwsh
+        run: |
+          cmake --build build --config Release --parallel 2
+
+      - name: Run automated tests
+        shell: pwsh
+        run: |
+          ctest --test-dir build -C Release --output-on-failure
+
+      - name: Package VST3
+        if: success()
+        shell: pwsh
+        run: |
+          $plugin = Get-ChildItem -Path "$env:GITHUB_WORKSPACE\build" -Filter "*.vst3" -Directory -Recurse |
+            Where-Object { $_.FullName -match "[\\/]Release[\\/]" } |
+            Select-Object -First 1
+
+          if (-not $plugin) {
+            throw "No se encontró el bundle VST3 después de compilar."
+          }
+
+          $package = Join-Path $env:GITHUB_WORKSPACE "TAPE-GHOST-60-VST3-Windows-x64.zip"
+          Compress-Archive -Path $plugin.FullName -DestinationPath $package -Force
+          Write-Host "Paquete creado: $package"
+          Get-Item $package | Format-List Name, Length
+
+      - name: Upload VST3 artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: TAPE-GHOST-60-VST3-Windows-x64
+          path: TAPE-GHOST-60-VST3-Windows-x64.zip
+          if-no-files-found: warn
+          retention-days: 14
