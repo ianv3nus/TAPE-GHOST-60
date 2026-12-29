@@ -62,6 +62,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout ProjectTapeGhost60AudioProce
     params.push_back (std::make_unique<juce::AudioParameterFloat>  (juce::ParameterID { "HEAD 2 TIME", 1 }, "HEAD 2 TIME", juce::NormalisableRange<float> (25.0f, 1200.0f, 0.1f), 133.33f));
     params.push_back (std::make_unique<juce::AudioParameterFloat>  (juce::ParameterID { "HEAD 3 TIME", 1 }, "HEAD 3 TIME", juce::NormalisableRange<float> (25.0f, 1200.0f, 0.1f), 200.0f));
     params.push_back (std::make_unique<juce::AudioParameterBool>   (juce::ParameterID { "TEMPO SYNC", 1 }, "TEMPO SYNC", false));
+    params.push_back (std::make_unique<juce::AudioParameterFloat>  (juce::ParameterID { "TAPE SPEED", 1 }, "TAPE SPEED", juce::NormalisableRange<float> (0.5f, 2.0f, 0.001f), 1.0f));
     return { params.begin(), params.end() };
 }
 
@@ -108,6 +109,7 @@ void ProjectTapeGhost60AudioProcessor::prepareToPlay (double sampleRate, int sam
         ch.state.outputGainDb.reset (currentSampleRate, 0.02);
         ch.state.echoLevel.reset (currentSampleRate, 0.02);
         ch.state.sustain.reset (currentSampleRate, 0.02);
+        for (auto& offset : ch.state.headDelayOffset) offset = 0.0f;
         ch.state.tapeAge.reset (currentSampleRate, 0.02);
         ch.state.wow.reset (currentSampleRate, 0.02);
         ch.state.flutter.reset (currentSampleRate, 0.02);
@@ -127,6 +129,8 @@ void ProjectTapeGhost60AudioProcessor::prepareToPlay (double sampleRate, int sam
     fixedHeadSeconds[1] = apvts.getRawParameterValue ("HEAD 2 TIME")->load() * 0.001f;
     fixedHeadSeconds[2] = apvts.getRawParameterValue ("HEAD 3 TIME")->load() * 0.001f;
 
+    tapeSpeed.reset (currentSampleRate, 0.12);
+    tapeSpeed.setCurrentAndTargetValue (apvts.getRawParameterValue ("TAPE SPEED")->load());
     updateFilters (currentSampleRate);
 
     const auto* pInput   = apvts.getRawParameterValue ("INPUT");
@@ -280,7 +284,7 @@ float ProjectTapeGhost60AudioProcessor::generateNoise (TapeChannelState& s) noex
     return s.lpfState;
 }
 
-float ProjectTapeGhost60AudioProcessor::processHead (int headIndex, float /*input*/, float feedbackSample, int channelIndex, float age, float speedMod) noexcept
+float ProjectTapeGhost60AudioProcessor::processHead (int headIndex, float /*input*/, float feedbackSample, int channelIndex, float age, float speedRatio) noexcept
 {
     auto& ch = channels[(size_t) channelIndex];
     auto& s = ch.state;
@@ -288,12 +292,21 @@ float ProjectTapeGhost60AudioProcessor::processHead (int headIndex, float /*inpu
     const float headSeconds = fixedHeadSeconds[(size_t) headIndex];
     const float wowDepth = 0.0008f + 0.0050f * ch.state.wow.getCurrentValue();
     const float flutterDepth = 0.0002f + 0.0022f * ch.state.flutter.getCurrentValue();
-    const float drift = s.driftState;
-    const float mod = 1.0f + drift + speedMod;
     const float wowSamples = wowDepth * std::sin (s.wowPhase + 0.17f * headIndex) * (float) currentSampleRate;
     const float flutterSamples = (0.1f * flutterDepth) * std::sin (s.flutterPhase + 0.37f * headIndex) * (float) currentSampleRate;
-    const float delaySamples = (float) (currentSampleRate * headSeconds * mod) + wowSamples + flutterSamples;
-    const float delayed = readDelay (s, channelIndex, juce::jlimit (1.0, static_cast<double> (bufferLength - 4), static_cast<double> (delaySamples)));
+    const float baseDelay = (float) (currentSampleRate * headSeconds);
+    float delaySamples = baseDelay + s.headDelayOffset[(size_t) headIndex] + wowSamples + flutterSamples;
+    const float maxDelay = (float) (bufferLength - 4);
+    while (delaySamples < 1.0f) delaySamples += maxDelay;
+    while (delaySamples > maxDelay) delaySamples -= maxDelay;
+    const float delayed = readDelay (s, channelIndex, (double) delaySamples);
+    // A moving playback head reads the recorded loop at the tape transport rate.
+    // The accumulated fractional offset creates the continuous Doppler/pitch glide
+    // heard when the user changes tape speed, rather than merely changing echo time.
+    const float readRate = juce::jlimit (0.5f, 2.0f, speedRatio * (1.0f + s.driftState));
+    s.headDelayOffset[(size_t) headIndex] += 1.0f - readRate;
+    if (s.headDelayOffset[(size_t) headIndex] > maxDelay) s.headDelayOffset[(size_t) headIndex] -= maxDelay;
+    else if (s.headDelayOffset[(size_t) headIndex] < -maxDelay) s.headDelayOffset[(size_t) headIndex] += maxDelay;
     float head = delayed + 0.25f * feedbackSample;
     head = ch.headEq[(size_t) headIndex].process (head);
     const float ageLoss = 1.0f / (1.0f + 0.020f * (1.0f + age));
@@ -363,6 +376,7 @@ void ProjectTapeGhost60AudioProcessor::processBlock (juce::AudioBuffer<float>& b
         return;
 
     updateSmoothedTargets();
+    tapeSpeed.setTargetValue (apvts.getRawParameterValue ("TAPE SPEED")->load (std::memory_order_relaxed));
 
     const auto headEnable = getHeadEnableStates();
     const float headMask = (headEnable[0] ? 1.0f : 0.0f) + (headEnable[1] ? 1.0f : 0.0f) + (headEnable[2] ? 1.0f : 0.0f);
@@ -398,6 +412,7 @@ void ProjectTapeGhost60AudioProcessor::processBlock (juce::AudioBuffer<float>& b
     for (int i = 0; i < numSamples; ++i)
     {
         phase += 1.0f / sr;
+        const float currentTapeSpeed = tapeSpeed.getNextValue();
         if (phase > 1.0f)
             phase -= 1.0f;
 
@@ -457,9 +472,9 @@ void ProjectTapeGhost60AudioProcessor::processBlock (juce::AudioBuffer<float>& b
             s.buffer[(size_t) writeIndex] = record + tiny;
 
             float heads = 0.0f;
-            if (headEnable[0]) heads += processHead (0, record, regeneration, ch, age, 0.0f);
-            if (headEnable[1]) heads += processHead (1, record, regeneration, ch, age, 0.0f);
-            if (headEnable[2]) heads += processHead (2, record, regeneration, ch, age, 0.0f);
+            if (headEnable[0]) heads += processHead (0, record, regeneration, ch, age, currentTapeSpeed);
+            if (headEnable[1]) heads += processHead (1, record, regeneration, ch, age, currentTapeSpeed);
+            if (headEnable[2]) heads += processHead (2, record, regeneration, ch, age, currentTapeSpeed);
             heads *= headScale;
 
             // Deénfasis aplicado una única vez sobre la suma de cabezales para evitar corrupción
