@@ -286,7 +286,6 @@ void ProjectTapeGhost60AudioProcessorEditor::resized()
     placeHead (headCell3, head3, head3TimeLabel, head3Time);
 
     auto tapeContent = tapeGroup.getBounds().reduced (18, 22);
-    const int tapeColWidth = tapeContent.getWidth() / 3;
     const int tapeColWidth = tapeContent.getWidth() / 4;
     placeKnobWithLabel (tapeContent.removeFromLeft (tapeColWidth).reduced (4, 0), tapeAgeLabel, tapeAge);
     placeKnobWithLabel (tapeContent.removeFromLeft (tapeColWidth).reduced (4, 0), wowLabel, wow);
