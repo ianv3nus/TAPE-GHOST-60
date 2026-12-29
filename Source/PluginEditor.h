@@ -65,16 +65,16 @@ private:
     juce::GroupComponent headsGroup { "Heads", "Playback Heads" };
     juce::GroupComponent tapeGroup { "Tape", "Tape Character" };
 
-    juce::Slider inputGain, echoLevel, sustain, tapeAge, wow, flutter, outputGain;
-    juce::Label inputLabel, echoLabel, sustainLabel, tapeAgeLabel, wowLabel, flutterLabel, outputLabel;
-    juce::ToggleButton head1, head2, head3, bypass, valve6BR8;
+    juce::Slider inputGain, echoLevel, sustain, tapeAge, wow, flutter, outputGain, head1Time, head2Time, head3Time;
+    juce::Label inputLabel, echoLabel, sustainLabel, tapeAgeLabel, wowLabel, flutterLabel, outputLabel, head1TimeLabel, head2TimeLabel, head3TimeLabel;
+    juce::ToggleButton head1, head2, head3, bypass, valve6BR8, tempoSync;
     juce::Slider::SliderStyle knobStyle = juce::Slider::RotaryVerticalDrag;
 
     MeterComponent meters;
     TransportComponent transport;
 
-    std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> inputGainAttachment, echoLevelAttachment, sustainAttachment, tapeAgeAttachment, wowAttachment, flutterAttachment, outputGainAttachment;
-    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> head1Attachment, head2Attachment, head3Attachment, bypassAttachment, valve6BR8Attachment;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> inputGainAttachment, echoLevelAttachment, sustainAttachment, tapeAgeAttachment, wowAttachment, flutterAttachment, outputGainAttachment, head1TimeAttachment, head2TimeAttachment, head3TimeAttachment;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> head1Attachment, head2Attachment, head3Attachment, bypassAttachment, valve6BR8Attachment, tempoSyncAttachment;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ProjectTapeGhost60AudioProcessorEditor)
 };
