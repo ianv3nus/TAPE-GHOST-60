@@ -166,9 +166,9 @@ TAPE GHOST 60 is a true-stereo, original tape echo effect built to model the beh
 Implement a continuous stereo circular buffer large enough to cover the longest fixed historical head spacing at 48 kHz with safety margin; no runtime allocation. Use write pointer advance one sample per frame and read pointers offset by calibrated head distances derived from fixed tape speed and physical spacing. Use separate but linked stereo tape state to support true stereo path emulation. Denormals must be prevented with flush-to-zero / tiny DC bias. Buffer size must be compile-time configured or allocated in prepareToPlay only.
 
 ### Historical head geometry
-**Algorithm:** Fixed multi-head time geometry derived from documented physical spacing
+**Algorithm:** Fixed multi-head time geometry; provisional offsets are estimated until primary-source dimensions are found
 
-Use a fixed set of three playback head offsets corresponding to the original-style physical spacing and tape speed. Do not expose delay-time controls. If exact historical values are not fully documented for a specific model variant, use calibrated estimates and mark them clearly in code and documentation as estimated. All head times must remain fixed apart from wow/flutter modulation; no user range control. Head selection must allow head 1, head 2, head 3, and sensible combinations (e.g. 1+2, 1+3, 2+3, 1+2+3).
+Use three fixed playback positions for the early Watkins Copicat Mk I reference. Public historical material confirms the endless tape loop, one record head, three playback heads and selectable delay lengths, but does not provide verified Mk I motor speed or measured head-to-head distances. The current reconstruction therefore uses an explicitly provisional calibration: 3.75 inches/second and nominal playback offsets of 0.5, 1.0 and 1.5 inches, yielding approximately 133.3, 266.7 and 400.0 ms. These are engineering estimates, not claimed factory timings. Do not expose delay-time controls. Replace the estimates only if a primary-source service drawing or physical measurement becomes available. All head times remain fixed apart from wow/flutter modulation; no user range control. Head selection must allow head 1, head 2, head 3, and sensible combinations (e.g. 1+2, 1+3, 2+3, 1+2+3).
 
 ### Valve input/output coloration
 **Algorithm:** Soft-clip nonlinearity with asymmetrical transfer and gentle harmonic enrichment
@@ -279,7 +279,7 @@ Include input and output level meters, a tape transport visualization with movin
 - [ ] Historical specifications are fixed rather than adjustable, and any estimated parameters are clearly marked as estimated in the implementation documentation.
 - [ ] The target sound is an early British valve tape echo with warm valve coloration, organic magnetic saturation, soft high-frequency degradation, slight tape instability, naturally decaying repetitions, and distinctive multi-head rhythmic patterns.
 - [ ] The sound avoids modern pristine digital delay characteristics.
-- [ ] The interface uses warm cream and aged gold colors with a dark brown or black control panel.
+- [ ] The interface uses the early Mk I visual language: cream/aged-gold cabinet and faceplate, a restrained blue enamel accent, dark engraved legends, and vintage rotary controls. It must not resemble a modern glossy plugin skin.
 - [ ] The interface uses vintage rotary knobs.
 - [ ] The interface clearly identifies three playback head selectors.
 - [ ] The interface includes a tape transport visualization.
