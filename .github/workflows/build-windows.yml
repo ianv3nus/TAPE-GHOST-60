@@ -28,6 +28,13 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Remove stale CMake build cache
+        shell: pwsh
+        run: |
+          if (Test-Path -LiteralPath "build") {
+            Remove-Item -LiteralPath "build" -Recurse -Force
+          }
+
       - name: Configure CMake with JUCE 8.0.4
         shell: pwsh
         run: |
@@ -48,8 +55,8 @@ jobs:
         if: success()
         shell: pwsh
         run: |
-          $plugin = Get-ChildItem -Path "$env:GITHUB_WORKSPACE\build" -Filter "*.vst3" -Directory -Recurse |
-            Where-Object { $_.FullName -match "[\\/]Release[\\/]" } |
+          $plugin = Get-ChildItem -Path "$env:GITHUB_WORKSPACE\\build" -Filter "*.vst3" -Directory -Recurse |
+            Where-Object { $_.FullName -match "[\\\\/]Release[\\\\/]" } |
             Select-Object -First 1
 
           if (-not $plugin) {
@@ -62,10 +69,10 @@ jobs:
           Get-Item $package | Format-List Name, Length
 
       - name: Upload VST3 artifact
-        if: always()
+        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: TAPE-GHOST-60-VST3-Windows-x64
           path: TAPE-GHOST-60-VST3-Windows-x64.zip
-          if-no-files-found: warn
+          if-no-files-found: error
           retention-days: 14
