@@ -1,0 +1,354 @@
+#include <JuceHeader.h>
+#include "PluginProcessor.h"
+#include <array>
+#include <cmath>
+#include <iostream>
+#include <vector>
+
+namespace
+{
+    int failures = 0;
+
+    void expect (bool condition, const juce::String& message)
+    {
+        if (! condition)
+        {
+            ++failures;
+            std::cerr << "[FAIL] " << message << '\n';
+        }
+    }
+
+    bool bufferIsFiniteAndBounded (const juce::AudioBuffer<float>& buffer, float maxAbs = 8.0f)
+    {
+        for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
+        {
+            const float* data = buffer.getReadPointer (ch);
+            for (int i = 0; i < buffer.getNumSamples(); ++i)
+            {
+                if (! std::isfinite (data[i]) || std::abs (data[i]) > maxAbs)
+                    return false;
+            }
+        }
+        return true;
+    }
+
+    void fillSine (juce::AudioBuffer<float>& buffer, double sampleRate, double freqHz, float amp, double& phase)
+    {
+        const double inc = juce::MathConstants<double>::twoPi * freqHz / sampleRate;
+        for (int i = 0; i < buffer.getNumSamples(); ++i)
+        {
+            const float s = amp * static_cast<float> (std::sin (phase));
+            for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
+                buffer.setSample (ch, i, s);
+            phase += inc;
+            if (phase >= juce::MathConstants<double>::twoPi)
+                phase -= juce::MathConstants<double>::twoPi;
+        }
+    }
+
+    float computeRms (const juce::AudioBuffer<float>& buffer, int channel = 0)
+    {
+        double sum = 0.0;
+        const int n = buffer.getNumSamples();
+        const float* data = buffer.getReadPointer (channel);
+        for (int i = 0; i < n; ++i)
+            sum += static_cast<double> (data[i]) * static_cast<double> (data[i]);
+        return n > 0 ? static_cast<float> (std::sqrt (sum / n)) : 0.0f;
+    }
+
+    void setParamNorm (ProjectTapeGhost60AudioProcessor& proc, const char* id, float norm)
+    {
+        if (auto* p = proc.apvts.getParameter (id))
+            p->setValueNotifyingHost (juce::jlimit (0.0f, 1.0f, norm));
+    }
+
+    void setParamPlain (ProjectTapeGhost60AudioProcessor& proc, const char* id, float plain)
+    {
+        if (auto* p = proc.apvts.getParameter (id))
+            p->setValueNotifyingHost (p->convertTo0to1 (plain));
+    }
+
+    void testParameterInventory()
+    {
+        ProjectTapeGhost60AudioProcessor proc;
+        const std::array<const char*, 11> ids {
+            "INPUT", "ECHO", "SUSTAIN",
+            "HEAD 1", "HEAD 2", "HEAD 3",
+            "TAPE AGE", "WOW", "FLUTTER",
+            "OUTPUT", "BYPASS"
+        };
+
+        for (const char* id : ids)
+        {
+            auto* p = proc.apvts.getParameter (id);
+            expect (p != nullptr, juce::String ("Missing parameter: ") + id);
+            if (p != nullptr)
+                expect (p->isAutomatable(), juce::String ("Parameter not automatable: ") + id);
+        }
+    }
+
+    void testAutomationSweep (double sampleRate)
+    {
+        constexpr int blockSize = 256;
+        ProjectTapeGhost60AudioProcessor proc;
+        proc.prepareToPlay (sampleRate, blockSize);
+
+        const std::array<const char*, 11> ids {
+            "INPUT", "ECHO", "SUSTAIN",
+            "HEAD 1", "HEAD 2", "HEAD 3",
+            "TAPE AGE", "WOW", "FLUTTER",
+            "OUTPUT", "BYPASS"
+        };
+        const std::array<float, 5> steps { 0.0f, 0.25f, 0.5f, 0.75f, 1.0f };
+
+        juce::AudioBuffer<float> buffer (2, blockSize);
+        juce::MidiBuffer midi;
+        double phase = 0.0;
+
+        for (const char* id : ids)
+        {
+            for (float v : steps)
+            {
+                setParamNorm (proc, id, v);
+                if (auto* p = proc.apvts.getParameter (id))
+                {
+                    const bool isBool = juce::String (id).startsWith ("HEAD") || juce::String (id) == "BYPASS";
+                    const float expected = isBool ? (v >= 0.5f ? 1.0f : 0.0f) : v;
+                    expect (std::abs (p->getValue() - expected) < 0.02f,
+                            juce::String ("Automation value mismatch for ") + id + " @ " + juce::String (sampleRate));
+                }
+
+                for (int b = 0; b < 6; ++b)
+                {
+                    fillSine (buffer, sampleRate, 440.0, 0.35f, phase);
+                    proc.processBlock (buffer, midi);
+                    expect (bufferIsFiniteAndBounded (buffer),
+                            juce::String ("Non-finite or unbounded output while automating ") + id + " @ " + juce::String (sampleRate));
+                }
+            }
+        }
+
+        // Stress test: máximos históricos simultáneos (no debe oscilar ni generar NaN/Inf).
+        setParamPlain (proc, "INPUT", 24.0f);
+        setParamPlain (proc, "ECHO", 100.0f);
+        setParamPlain (proc, "SUSTAIN", 100.0f);
+        setParamPlain (proc, "HEAD 1", 1.0f);
+        setParamPlain (proc, "HEAD 2", 1.0f);
+        setParamPlain (proc, "HEAD 3", 1.0f);
+        setParamPlain (proc, "TAPE AGE", 100.0f);
+        setParamPlain (proc, "WOW", 100.0f);
+        setParamPlain (proc, "FLUTTER", 100.0f);
+        setParamPlain (proc, "OUTPUT", 0.0f);
+        setParamPlain (proc, "BYPASS", 0.0f);
+
+        for (int b = 0; b < 40; ++b)
+        {
+            fillSine (buffer, sampleRate, 220.0, 0.5f, phase);
+            proc.processBlock (buffer, midi);
+            expect (bufferIsFiniteAndBounded (buffer),
+                    "Unstable output under max-feedback stress @ " + juce::String (sampleRate));
+        }
+    }
+
+    void testUnityBypassAndTailContinuity()
+    {
+        constexpr double sampleRate = 48000.0;
+        constexpr int blockSize = 256;
+        ProjectTapeGhost60AudioProcessor proc;
+        proc.prepareToPlay (sampleRate, blockSize);
+
+        setParamPlain (proc, "OUTPUT", -12.0f);
+        setParamPlain (proc, "ECHO", 80.0f);
+        setParamPlain (proc, "SUSTAIN", 60.0f);
+        setParamPlain (proc, "BYPASS", 1.0f);
+
+        juce::AudioBuffer<float> buffer (2, blockSize);
+        juce::AudioBuffer<float> reference (2, blockSize);
+        juce::MidiBuffer midi;
+        double phase = 0.0;
+
+        // Dejar que el suavizado de bypass (20 ms) converja completamente a 1.0.
+        for (int b = 0; b < 12; ++b)
+        {
+            fillSine (buffer, sampleRate, 1000.0, 0.3f, phase);
+            reference.makeCopyOf (buffer);
+            proc.processBlock (buffer, midi);
+        }
+
+        float maxDiff = 0.0f;
+        for (int ch = 0; ch < 2; ++ch)
+            for (int i = 0; i < blockSize; ++i)
+                maxDiff = juce::jmax (maxDiff, std::abs (buffer.getSample (ch, i) - reference.getSample (ch, i)));
+
+        expect (maxDiff < 1.0e-4f, "Bypass is not unity gain (maxDiff=" + juce::String (maxDiff) + ")");
+
+        // Desactivar bypass y confirmar transición estable.
+        setParamPlain (proc, "BYPASS", 0.0f);
+        for (int b = 0; b < 10; ++b)
+        {
+            fillSine (buffer, sampleRate, 1000.0, 0.3f, phase);
+            proc.processBlock (buffer, midi);
+            expect (bufferIsFiniteAndBounded (buffer), "Unstable output when un-bypassing");
+        }
+    }
+
+    void testPresetPersistence()
+    {
+        ProjectTapeGhost60AudioProcessor src;
+        const std::array<const char*, 11> ids {
+            "INPUT", "ECHO", "SUSTAIN",
+            "HEAD 1", "HEAD 2", "HEAD 3",
+            "TAPE AGE", "WOW", "FLUTTER",
+            "OUTPUT", "BYPASS"
+        };
+
+        for (int pIdx = 0; pIdx < src.getNumPrograms(); ++pIdx)
+        {
+            src.setCurrentProgram (pIdx);
+            expect (src.getCurrentProgram() == pIdx, "getCurrentProgram did not match setCurrentProgram");
+
+            juce::MemoryBlock state;
+            src.getStateInformation (state);
+
+            ProjectTapeGhost60AudioProcessor dst;
+            dst.setStateInformation (state.getData(), static_cast<int> (state.getSize()));
+
+            expect (dst.getCurrentProgram() == pIdx,
+                    "Restored currentProgram mismatch for preset " + juce::String (pIdx));
+
+            for (const char* id : ids)
+            {
+                const float a = src.apvts.getRawParameterValue (id)->load();
+                const float b = dst.apvts.getRawParameterValue (id)->load();
+                expect (std::abs (a - b) < 1.0e-3f,
+                        juce::String ("Restored parameter mismatch for ") + id + " in preset " + juce::String (pIdx));
+            }
+        }
+    }
+
+    void testEmphasisBalance()
+    {
+        constexpr double sampleRate = 48000.0;
+        constexpr int blockSize = 512;
+
+        auto measureEchoRms = [sampleRate, blockSize] (double freqHz) -> float
+        {
+            ProjectTapeGhost60AudioProcessor proc;
+            proc.prepareToPlay (sampleRate, blockSize);
+            setParamPlain (proc, "INPUT", -12.0f);
+            setParamPlain (proc, "ECHO", 100.0f);
+            setParamPlain (proc, "SUSTAIN", 0.0f);
+            setParamPlain (proc, "HEAD 1", 1.0f);
+            setParamPlain (proc, "HEAD 2", 0.0f);
+            setParamPlain (proc, "HEAD 3", 0.0f);
+            setParamPlain (proc, "TAPE AGE", 0.0f);
+            setParamPlain (proc, "WOW", 0.0f);
+            setParamPlain (proc, "FLUTTER", 0.0f);
+            setParamPlain (proc, "OUTPUT", 0.0f);
+            setParamPlain (proc, "BYPASS", 0.0f);
+
+            juce::AudioBuffer<float> buffer (2, blockSize);
+            juce::MidiBuffer midi;
+            double phase = 0.0;
+
+            // Asentar suavizadores, luego alimentar 2 bloques (~21 ms) de tono y medir la cola del cabezal 1 (~129 ms).
+            for (int b = 0; b < 4; ++b)
+            {
+                buffer.clear();
+                proc.processBlock (buffer, midi);
+            }
+            for (int b = 0; b < 2; ++b)
+            {
+                fillSine (buffer, sampleRate, freqHz, 0.25f, phase);
+                proc.processBlock (buffer, midi);
+            }
+
+            float maxEchoRms = 0.0f;
+            for (int b = 0; b < 20; ++b)
+            {
+                buffer.clear();
+                proc.processBlock (buffer, midi);
+                maxEchoRms = juce::jmax (maxEchoRms, computeRms (buffer, 0));
+            }
+            return maxEchoRms;
+        };
+
+        const float rmsLow  = measureEchoRms (250.0);
+        const float rmsHigh = measureEchoRms (8000.0);
+        expect (rmsLow > 0.01f, "Expected audible echo at 250 Hz");
+        expect (rmsHigh > rmsLow * 0.45f,
+                "High-frequency echo overly attenuated (rmsLow=" + juce::String (rmsLow) + ", rmsHigh=" + juce::String (rmsHigh) + ")");
+    }
+
+    void testMeterBallisticsAndNoise()
+    {
+        constexpr double sampleRate = 48000.0;
+        constexpr int blockSize = 512;
+        ProjectTapeGhost60AudioProcessor proc;
+        proc.prepareToPlay (sampleRate, blockSize);
+
+        setParamPlain (proc, "ECHO", 40.0f);
+        setParamPlain (proc, "SUSTAIN", 0.0f);
+        setParamPlain (proc, "TAPE AGE", 100.0f);
+        setParamPlain (proc, "OUTPUT", 0.0f);
+        setParamPlain (proc, "BYPASS", 0.0f);
+
+        juce::AudioBuffer<float> buffer (2, blockSize);
+        juce::MidiBuffer midi;
+
+        // Bloque inicial con impulso fuerte.
+        buffer.clear();
+        buffer.setSample (0, 0, 0.9f);
+        buffer.setSample (1, 0, 0.9f);
+        proc.processBlock (buffer, midi);
+
+        const float inPeakAfterImpulse  = proc.getMeters().inputL.load (std::memory_order_relaxed);
+        const float outPeakAfterImpulse = proc.getMeters().outputL.load (std::memory_order_relaxed);
+        expect (inPeakAfterImpulse > 0.5f,  "Input meter did not capture impulse peak");
+        expect (outPeakAfterImpulse > 0.3f, "Output meter did not capture impulse peak");
+
+        // Bloque de silencio inmediato: ambos medidores deben caer de forma progresiva (> 0.1).
+        buffer.clear();
+        proc.processBlock (buffer, midi);
+        const float inAfterSilence  = proc.getMeters().inputL.load (std::memory_order_relaxed);
+        const float outAfterSilence = proc.getMeters().outputL.load (std::memory_order_relaxed);
+        expect (inAfterSilence > 0.1f && inAfterSilence < inPeakAfterImpulse,
+                "Input meter did not decay smoothly");
+        expect (outAfterSilence > 0.1f && outAfterSilence < outPeakAfterImpulse,
+                "Output meter did not decay smoothly");
+
+        // Comprobar ruido estéreo acotado y decorrelacionado con entrada silenciosa.
+        float diffSum = 0.0f;
+        for (int b = 0; b < 8; ++b)
+        {
+            buffer.clear();
+            proc.processBlock (buffer, midi);
+            expect (bufferIsFiniteAndBounded (buffer), "Noise output non-finite or unbounded");
+            for (int i = 0; i < blockSize; ++i)
+                diffSum += std::abs (buffer.getSample (0, i) - buffer.getSample (1, i));
+        }
+        expect (diffSum > 1.0e-5f, "Expected stereo decorrelated tape hiss at TAPE AGE = 100%");
+    }
+}
+
+int main()
+{
+    juce::ScopedJuceInitialiser_GUI juceInit;
+
+    testParameterInventory();
+    testAutomationSweep (44100.0);
+    testAutomationSweep (48000.0);
+    testUnityBypassAndTailContinuity();
+    testPresetPersistence();
+    testEmphasisBalance();
+    testMeterBallisticsAndNoise();
+
+    if (failures == 0)
+    {
+        std::cout << "[PASS] All PROJECT TAPE GHOST 60 automation and DSP tests passed.\n";
+        return 0;
+    }
+
+    std::cerr << "[FAIL] " << failures << " test assertion(s) failed.\n";
+    return 1;
+}

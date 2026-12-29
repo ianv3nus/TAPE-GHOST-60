@@ -1,0 +1,13 @@
+[
+  {"name":"INPUT","id":"INPUT","type":"knob","min":-24,"max":24,"default":0,"unit":"dB","label":"Input drive"},
+  {"name":"ECHO","id":"ECHO","type":"knob","min":0,"max":100,"default":35,"unit":"%","label":"Echo return"},
+  {"name":"SUSTAIN","id":"SUSTAIN","type":"knob","min":0,"max":100,"default":28,"unit":"%","label":"Regeneration"},
+  {"name":"HEAD 1","id":"HEAD 1","type":"toggle","min":0,"max":1,"default":1,"unit":"bool","label":"Playback head 1"},
+  {"name":"HEAD 2","id":"HEAD 2","type":"toggle","min":0,"max":1,"default":0,"unit":"bool","label":"Playback head 2"},
+  {"name":"HEAD 3","id":"HEAD 3","type":"toggle","min":0,"max":1,"default":0,"unit":"bool","label":"Playback head 3"},
+  {"name":"TAPE AGE","id":"TAPE AGE","type":"knob","min":0,"max":100,"default":18,"unit":"%","label":"Tape wear"},
+  {"name":"WOW","id":"WOW","type":"knob","min":0,"max":100,"default":12,"unit":"%","label":"Slow modulation"},
+  {"name":"FLUTTER","id":"FLUTTER","type":"knob","min":0,"max":100,"default":8,"unit":"%","label":"Fast modulation"},
+  {"name":"OUTPUT","id":"OUTPUT","type":"knob","min":-24,"max":24,"default":0,"unit":"dB","label":"Output trim"},
+  {"name":"BYPASS","id":"BYPASS","type":"toggle","min":0,"max":1,"default":0,"unit":"bool","label":"Bypass"}
+]

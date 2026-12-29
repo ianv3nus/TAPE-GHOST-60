@@ -1,0 +1,255 @@
+#include "PluginEditor.h"
+
+ProjectTapeGhost60AudioProcessorEditor::VintageLookAndFeel::VintageLookAndFeel()
+{
+    setColour (juce::Slider::rotarySliderFillColourId, juce::Colour (0xffb88a2b));
+    setColour (juce::Slider::rotarySliderOutlineColourId, juce::Colour (0xff2d2218));
+}
+
+juce::Font ProjectTapeGhost60AudioProcessorEditor::VintageLookAndFeel::getTextButtonFont (juce::TextButton&, int buttonHeight)
+{
+    return juce::Font (juce::FontOptions ((float) juce::jlimit (11, 16, buttonHeight - 3)));
+}
+
+void ProjectTapeGhost60AudioProcessorEditor::VintageLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int width, int height, float sliderPosProportional,
+                                                                                   float rotaryStartAngle, float rotaryEndAngle, juce::Slider&)
+{
+    auto bounds = juce::Rectangle<float> ((float) x, (float) y, (float) width, (float) height).reduced (3.0f);
+    const auto radius = juce::jmin (bounds.getWidth(), bounds.getHeight()) * 0.5f;
+    const auto centre = bounds.getCentre();
+    const auto angle = rotaryStartAngle + sliderPosProportional * (rotaryEndAngle - rotaryStartAngle);
+    g.setColour (juce::Colour (0xff3a2a1b));
+    g.fillEllipse (bounds);
+    g.setColour (juce::Colour (0xffd2b57b));
+    g.drawEllipse (bounds, 2.0f);
+    juce::Path p;
+    p.addCentredArc (centre.x, centre.y, radius * 0.72f, radius * 0.72f, 0.0f, rotaryStartAngle, angle, true);
+    g.setColour (juce::Colour (0xffd8c18f));
+    g.strokePath (p, juce::PathStrokeType (2.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    auto pointer = juce::Path();
+    pointer.addRoundedRectangle (-1.5f, -radius * 0.65f, 3.0f, radius * 0.38f, 1.0f);
+    g.setColour (juce::Colour (0xfff1e0b6));
+    g.fillPath (pointer, juce::AffineTransform::rotation (angle).translated (centre.x, centre.y));
+}
+
+void ProjectTapeGhost60AudioProcessorEditor::VintageLookAndFeel::drawToggleButton (juce::Graphics& g, juce::ToggleButton& button, bool, bool)
+{
+    auto area = button.getLocalBounds().toFloat().reduced (3.0f);
+    g.setColour (button.getToggleState() ? juce::Colour (0xffd4b56d) : juce::Colour (0xff3b2b1d));
+    g.fillRoundedRectangle (area, 4.0f);
+    g.setColour (juce::Colour (0xfff0e0b8));
+    g.drawRoundedRectangle (area, 4.0f, 1.2f);
+    g.setColour (juce::Colours::black);
+    g.setFont (juce::Font (juce::FontOptions (12.0f)));
+    g.drawFittedText (button.getButtonText(), button.getLocalBounds(), juce::Justification::centred, 1);
+}
+
+void ProjectTapeGhost60AudioProcessorEditor::MeterComponent::paint (juce::Graphics& g)
+{
+    g.fillAll (juce::Colour (0xff20160f));
+    auto bounds = getLocalBounds().toFloat().reduced (4.0f);
+    constexpr float gap = 6.0f;
+    const float colWidth = (bounds.getWidth() - gap * 3.0f) * 0.25f;
+
+    auto drawMeter = [&g] (juce::Rectangle<float> r, float value, const juce::String& name)
+    {
+        g.setColour (juce::Colour (0xffd2b57b));
+        g.drawRect (r.toNearestInt(), 1);
+
+        auto inner = r.reduced (2.0f);
+        auto labelArea = inner.removeFromTop (14.0f);
+        auto barArea = inner.reduced (0.0f, 2.0f);
+        const float level = juce::jlimit (0.0f, 1.0f, value);
+        auto fill = barArea.removeFromBottom (barArea.getHeight() * level);
+
+        g.setColour (juce::Colour (0xff8d6a2b));
+        g.fillRect (fill);
+
+        g.setColour (juce::Colour (0xfff1e0b6));
+        g.setFont (juce::Font (juce::FontOptions (11.0f)));
+        g.drawText (name, labelArea.toNearestInt(), juce::Justification::centred);
+    };
+
+    const auto inLRect  = bounds.removeFromLeft (colWidth); bounds.removeFromLeft (gap);
+    const auto inRRect  = bounds.removeFromLeft (colWidth); bounds.removeFromLeft (gap);
+    const auto outLRect = bounds.removeFromLeft (colWidth); bounds.removeFromLeft (gap);
+    const auto outRRect = bounds;
+
+    drawMeter (inLRect,  inputL,  "IN L");
+    drawMeter (inRRect,  inputR,  "IN R");
+    drawMeter (outLRect, outputL, "OUT L");
+    drawMeter (outRRect, outputR, "OUT R");
+}
+
+void ProjectTapeGhost60AudioProcessorEditor::TransportComponent::setTransport (float p, std::array<float, 3> heads, std::array<bool, 3> enables) noexcept
+{
+    phase = p; headSeconds = heads; headEnabled = enables; repaint();
+}
+
+void ProjectTapeGhost60AudioProcessorEditor::TransportComponent::paint (juce::Graphics& g)
+{
+    g.fillAll (juce::Colour (0xff251911));
+    auto r = getLocalBounds().toFloat().reduced (6.0f);
+    g.setColour (juce::Colour (0xffd2b57b));
+    g.drawRoundedRectangle (r, 6.0f, 1.5f);
+    auto cx = r.getX() + 20.0f + phase * (r.getWidth() - 40.0f);
+    g.setColour (juce::Colour (0xfff1e0b6));
+    g.fillEllipse (cx - 6.0f, r.getCentreY() - 6.0f, 12.0f, 12.0f);
+    for (int i = 0; i < 3; ++i)
+    {
+        const float hx = r.getX() + 25.0f + headSeconds[(size_t) i] * 100.0f;
+        g.setColour (headEnabled[(size_t) i] ? juce::Colour (0xffd4b56d) : juce::Colour (0xff5a4632));
+        g.fillRect (hx, r.getY() + 8.0f, 4.0f, r.getHeight() - 16.0f);
+    }
+}
+
+ProjectTapeGhost60AudioProcessorEditor::ProjectTapeGhost60AudioProcessorEditor (ProjectTapeGhost60AudioProcessor& p)
+    : AudioProcessorEditor (&p), processor (p)
+{
+    setLookAndFeel (&lookAndFeel);
+    setResizable (true, true);
+    setResizeLimits (820, 560, 1400, 1000);
+    setSize (1000, 680);
+
+    title.setText ("PROJECT TAPE GHOST 60", juce::dontSendNotification);
+    title.setJustificationType (juce::Justification::centred);
+    title.setColour (juce::Label::textColourId, juce::Colour (0xfff1e0b6));
+    title.setFont (juce::Font (juce::FontOptions (24.0f)));
+    addAndMakeVisible (title);
+
+    subtitle.setText ("Stereo Multi-Head Tape Echo", juce::dontSendNotification);
+    subtitle.setJustificationType (juce::Justification::centred);
+    subtitle.setColour (juce::Label::textColourId, juce::Colour (0xffd2b57b));
+    addAndMakeVisible (subtitle);
+
+    auto setupGroup = [this] (juce::GroupComponent& group)
+    {
+        group.setColour (juce::GroupComponent::outlineColourId, juce::Colour (0xffd2b57b));
+        group.setColour (juce::GroupComponent::textColourId, juce::Colour (0xfff1e0b6));
+        addAndMakeVisible (group);
+    };
+
+    setupGroup (ioGroup);
+    setupGroup (echoGroup);
+    setupGroup (headsGroup);
+    setupGroup (tapeGroup);
+
+    auto setupSlider = [this] (juce::Slider& s, const juce::String& text)
+    {
+        addAndMakeVisible (s);
+        s.setSliderStyle (knobStyle);
+        s.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 80, 20);
+        s.setName (text);
+        s.setColour (juce::Slider::textBoxTextColourId, juce::Colours::black);
+        s.setColour (juce::Slider::textBoxBackgroundColourId, juce::Colour (0xffd8c18f));
+        s.setColour (juce::Slider::textBoxOutlineColourId, juce::Colour (0xff2d2218));
+    };
+
+    auto setupLabel = [this] (juce::Label& l, const juce::String& text)
+    {
+        l.setText (text, juce::dontSendNotification);
+        l.setJustificationType (juce::Justification::centred);
+        l.setColour (juce::Label::textColourId, juce::Colour (0xfff1e0b6));
+        l.setFont (juce::Font (juce::FontOptions (11.5f)));
+        addAndMakeVisible (l);
+    };
+
+    setupSlider (inputGain, "INPUT"); setupSlider (echoLevel, "ECHO"); setupSlider (sustain, "SUSTAIN"); setupSlider (tapeAge, "TAPE AGE"); setupSlider (wow, "WOW"); setupSlider (flutter, "FLUTTER"); setupSlider (outputGain, "OUTPUT");
+    setupLabel (inputLabel, "INPUT"); setupLabel (outputLabel, "OUTPUT"); setupLabel (echoLabel, "ECHO"); setupLabel (sustainLabel, "SUSTAIN"); setupLabel (tapeAgeLabel, "TAPE AGE"); setupLabel (wowLabel, "WOW"); setupLabel (flutterLabel, "FLUTTER");
+    addAndMakeVisible (head1); addAndMakeVisible (head2); addAndMakeVisible (head3); addAndMakeVisible (bypass);
+    head1.setButtonText ("HEAD 1"); head2.setButtonText ("HEAD 2"); head3.setButtonText ("HEAD 3"); bypass.setButtonText ("BYPASS");
+
+    inputGainAttachment  = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (processor.apvts, "INPUT", inputGain);
+    echoLevelAttachment  = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (processor.apvts, "ECHO", echoLevel);
+    sustainAttachment    = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (processor.apvts, "SUSTAIN", sustain);
+    tapeAgeAttachment    = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (processor.apvts, "TAPE AGE", tapeAge);
+    wowAttachment        = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (processor.apvts, "WOW", wow);
+    flutterAttachment    = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (processor.apvts, "FLUTTER", flutter);
+    outputGainAttachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (processor.apvts, "OUTPUT", outputGain);
+    head1Attachment      = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (processor.apvts, "HEAD 1", head1);
+    head2Attachment      = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (processor.apvts, "HEAD 2", head2);
+    head3Attachment      = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (processor.apvts, "HEAD 3", head3);
+    bypassAttachment     = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (processor.apvts, "BYPASS", bypass);
+
+    addAndMakeVisible (meters);
+    addAndMakeVisible (transport);
+    startTimerHz (30);
+}
+
+ProjectTapeGhost60AudioProcessorEditor::~ProjectTapeGhost60AudioProcessorEditor()
+{
+    stopTimer();
+    setLookAndFeel (nullptr);
+}
+
+void ProjectTapeGhost60AudioProcessorEditor::paint (juce::Graphics& g)
+{
+    g.fillAll (juce::Colour (0xff1d140f));
+    g.setColour (juce::Colour (0xffd2b57b));
+    g.drawRoundedRectangle (getLocalBounds().toFloat().reduced (4.0f), 10.0f, 2.0f);
+}
+
+void ProjectTapeGhost60AudioProcessorEditor::resized()
+{
+    auto area = getLocalBounds().reduced (16);
+    auto top = area.removeFromTop (64);
+    title.setBounds (top.removeFromTop (34));
+    subtitle.setBounds (top.removeFromTop (22));
+
+    meters.setBounds (area.removeFromTop (68));
+    area.removeFromTop (6);
+    transport.setBounds (area.removeFromTop (56));
+    area.removeFromTop (8);
+
+    constexpr int rowGap = 10;
+    const int row1Height = juce::jmax (120, ((area.getHeight() - rowGap) * 55) / 100);
+    auto row1 = area.removeFromTop (row1Height);
+    area.removeFromTop (rowGap);
+    auto row2 = area;
+
+    const int thirdWidth = row1.getWidth() / 3;
+    ioGroup.setBounds (row1.removeFromLeft (thirdWidth).reduced (4, 0));
+    echoGroup.setBounds (row1.removeFromLeft (thirdWidth).reduced (4, 0));
+    headsGroup.setBounds (row1.reduced (4, 0));
+
+    tapeGroup.setBounds (row2.reduced (4, 0));
+
+    auto placeKnobWithLabel = [] (juce::Rectangle<int> cell, juce::Label& label, juce::Slider& slider)
+    {
+        auto c = cell.reduced (4, 0);
+        label.setBounds (c.removeFromTop (16));
+        slider.setBounds (c);
+    };
+
+    auto ioContent = ioGroup.getBounds().reduced (14, 22);
+    auto bypassArea = ioContent.removeFromBottom (juce::jmin (30, ioContent.getHeight() / 4));
+    ioContent.removeFromBottom (4);
+    placeKnobWithLabel (ioContent.removeFromLeft (ioContent.getWidth() / 2), inputLabel, inputGain);
+    placeKnobWithLabel (ioContent, outputLabel, outputGain);
+    bypass.setBounds (bypassArea.withSizeKeepingCentre (110, juce::jmin (28, bypassArea.getHeight())));
+
+    auto echoContent = echoGroup.getBounds().reduced (14, 22);
+    placeKnobWithLabel (echoContent.removeFromLeft (echoContent.getWidth() / 2), echoLabel, echoLevel);
+    placeKnobWithLabel (echoContent, sustainLabel, sustain);
+
+    auto headsContent = headsGroup.getBounds().reduced (20, 26);
+    const int btnGap = 8;
+    const int btnHeight = juce::jmin (32, (headsContent.getHeight() - btnGap * 2) / 3);
+    head1.setBounds (headsContent.removeFromTop (btnHeight));
+    headsContent.removeFromTop (btnGap);
+    head2.setBounds (headsContent.removeFromTop (btnHeight));
+    headsContent.removeFromTop (btnGap);
+    head3.setBounds (headsContent.removeFromTop (btnHeight));
+
+    auto tapeContent = tapeGroup.getBounds().reduced (18, 22);
+    const int tapeColWidth = tapeContent.getWidth() / 3;
+    placeKnobWithLabel (tapeContent.removeFromLeft (tapeColWidth).reduced (6, 0), tapeAgeLabel, tapeAge);
+    placeKnobWithLabel (tapeContent.removeFromLeft (tapeColWidth).reduced (6, 0), wowLabel, wow);
+    placeKnobWithLabel (tapeContent.reduced (6, 0), flutterLabel, flutter);
+}
+
+void ProjectTapeGhost60AudioProcessorEditor::timerCallback()
+{
+    meters.setMeters (processor.getMeters());
+    transport.setTransport (processor.getTransportPhase(), processor.getHeadPositionsSeconds(), processor.getHeadEnableStates());
+}
