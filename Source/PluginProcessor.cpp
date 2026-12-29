@@ -26,7 +26,7 @@ namespace
     constexpr float reconstructedHead1Seconds = reconstructedHead1DistanceInches * inchesPerSecondToSeconds;
     constexpr float reconstructedHead2Seconds = reconstructedHead2DistanceInches * inchesPerSecondToSeconds;
     constexpr float reconstructedHead3Seconds = reconstructedHead3DistanceInches * inchesPerSecondToSeconds;
-    constexpr float maxHistoricalSeconds = 0.260f;
+    constexpr float maxHistoricalSeconds = 1.205f;
     constexpr float emphasisFreqHz = 3200.0f;
     constexpr float emphasisGainDb = 6.0f;
     constexpr float emphasisQ = 0.70710678f;
