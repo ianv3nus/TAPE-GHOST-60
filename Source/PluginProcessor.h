@@ -111,13 +111,12 @@ private:
     };
 
     void updateSmoothedTargets();
-    void ensureBufferSize();
     static float softClipValve (float x, float drive) noexcept;
     static float saturateTape (float x, float drive, float compression) noexcept;
     static float hermite4 (float ym1, float y0, float y1, float y2, float frac) noexcept;
-    float readDelay (const TapeChannelState& s, int channel, double delaySamples) const noexcept;
+    float readDelay (const TapeChannelState& s, double delaySamples) const noexcept;
     float generateNoise (TapeChannelState& s) noexcept;
-    float processHead (int headIndex, float input, float feedbackSample, int channelIndex, float age, float speedMod) noexcept;
+    float processHead (int headIndex, int channelIndex, float age, float speedMod) noexcept;
     void updateFilters (double sampleRate);
     void loadProgramPreset (int programIndex);
 
@@ -125,9 +124,6 @@ private:
     int maxBlockSize = 512;
     int bufferLength = 0;
     std::array<ChannelDSP, 2> channels;
-    juce::AudioBuffer<float> tempBuffer;
-    juce::AudioBuffer<float> tempWetBuffer;
-    juce::AudioBuffer<float> tempDryBuffer;
     MeterValues meters;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> tapeSpeed;
     std::atomic<float> transportPhase { 0.0f };
