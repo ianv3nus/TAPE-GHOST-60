@@ -28,7 +28,8 @@ Features
 - Valve-style input and output coloration
 - Tape record saturation and compression
 - Continuous circular tape buffer
-- Fixed historical head geometry
+- Three independently adjustable playback-head times (25–1200 ms)
+- Tape-speed control (0.5×–2.0×) with inverse echo-time response and smoothed Doppler transition
 - Head 1 / Head 2 / Head 3 selectors and combinations
 - Wow and flutter transport modulation
 - Tape age degradation and hiss
@@ -38,8 +39,9 @@ Features
 - Tape transport visualization
 
 Historical model notes
-- The plugin uses fixed calibrated head positions derived from early multi-head tape echo geometry.
-- Exact historical spacing is not fully specified in the request, so the head timings are implemented as estimated values and clearly marked in code as estimated.
+- The visual design and signal path are inspired by the early valve-era Watkins Copicat Mk I.
+- Default head times are an explicitly documented engineering reconstruction, not factory-certified measurements; each head can be adjusted independently.
+- TAPE SPEED changes the effective head delay inversely and is smoothed to avoid unbounded read-position drift.
 - The architecture references the historical two-input era design in the modeling approach and documentation, while remaining a modern stereo plugin.
 - Tape erasure behavior is represented in the historical model description as occurring via a permanent magnet on the tape tension mechanism.
 
@@ -55,6 +57,12 @@ Parameter reference
 | TAPE AGE | TAPE AGE | knob | 0..100 | 18 | % | Tape wear |
 | WOW | WOW | knob | 0..100 | 12 | % | Slow modulation |
 | FLUTTER | FLUTTER | knob | 0..100 | 8 | % | Fast modulation |
+| HEAD 1 TIME | HEAD 1 TIME | knob | 25..1200 | 66.67 | ms | Head 1 delay |
+| HEAD 2 TIME | HEAD 2 TIME | knob | 25..1200 | 133.33 | ms | Head 2 delay |
+| HEAD 3 TIME | HEAD 3 TIME | knob | 25..1200 | 200 | ms | Head 3 delay |
+| TAPE SPEED | TAPE SPEED | knob | 0.5..2.0 | 1.0 | × | Tape transport speed |
+| TEMPO SYNC | TEMPO SYNC | toggle | 0..1 | 0 | bool | Sync head times to DAW tempo |
+| VALVE 6BR8 | VALVE 6BR8 | toggle | 0..1 | 0 | bool | 6BR8 voicing (off = ECC83/12AX7) |
 | OUTPUT | OUTPUT | knob | -24..24 | 0 | dB | Output trim |
 | BYPASS | BYPASS | toggle | 0..1 | 0 | bool | Bypass |
 
@@ -66,6 +74,9 @@ Factory presets
 - Three-Head Texture
 
 Notes
-- No delay-time control is exposed.
-- Head timing is fixed by tape geometry and sample rate.
+- Head timing is independently adjustable; TEMPO SYNC optionally scales all three times from the host BPM.
+- Tape speed changes the effective head delay and creates a smoothed pitch glide while the transport control moves.
+- The feedback path is injected once at the record head; zero SUSTAIN means zero regeneration.
+- The output stage uses a soft analogue-style ceiling to prevent uncontrolled digital overs while retaining saturation inside the tape/feedback path.
+- Gain conversion is performed outside the per-sample loop; the circular delay buffer uses power-of-two indexing.
 - All continuous parameters are smoothed to avoid zipper noise.
