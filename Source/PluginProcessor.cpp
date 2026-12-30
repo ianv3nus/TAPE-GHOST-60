@@ -490,10 +490,16 @@ void ProjectTapeGhost60AudioProcessor::processBlock (juce::AudioBuffer<float>& b
             wet = dsp.outputTone.process (wet);
             wet = softClipValve (wet, 0.15f + 0.8f * age);
 
-            // ECHO controla exclusivamente el retorno procesado; OUTPUT actúa en la ruta procesada.
-            const float processed = (dry + wet * echo) * outGain;
+            // ECHO controls the processed return; OUTPUT acts after the dry/wet sum.
+            // A gentle analogue-style output knee prevents uncontrolled over-range
+            // peaks from reaching the DAW while preserving deliberate tape distortion.
+            const float outputMix = (dry + wet * echo) * outGain;
+            const float outputMagnitude = std::abs (outputMix);
+            const float processed = outputMagnitude > 0.90f
+                ? std::copysign (0.90f + 0.10f * std::tanh ((outputMagnitude - 0.90f) * 10.0f), outputMix)
+                : outputMix;
 
-            // BYPASS devuelve la señal original intacta (unity gain, sin clicks).
+            // BYPASS returns the original signal intact (unity gain, click-free).
             const float out = dry + (processed - dry) * (1.0f - bypass);
 
             if (buffer.getNumChannels() > ch)
