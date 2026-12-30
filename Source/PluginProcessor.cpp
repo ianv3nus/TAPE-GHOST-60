@@ -91,6 +91,10 @@ void ProjectTapeGhost60AudioProcessor::prepareToPlay (double sampleRate, int sam
     maxBlockSize = juce::jmax (1, samplesPerBlockExpected);
     bufferLength = (int) std::ceil (currentSampleRate * maxHistoricalSeconds) + maxBlockSize + 8;
     bufferLength = juce::jmax (bufferLength, 4096);
+    // Power-of-two ring buffer allows index wrapping with a cheap bit mask.
+    int ringSize = 1;
+    while (ringSize < bufferLength) ringSize <<= 1;
+    bufferLength = ringSize;
 
     for (size_t chIdx = 0; chIdx < channels.size(); ++chIdx)
     {
@@ -123,9 +127,6 @@ void ProjectTapeGhost60AudioProcessor::prepareToPlay (double sampleRate, int sam
             f.reset();
     }
 
-    tempBuffer.setSize (2, juce::jmax (maxBlockSize, 1), false, false, true);
-    tempWetBuffer.setSize (2, juce::jmax (maxBlockSize, 1), false, false, true);
-    tempDryBuffer.setSize (2, juce::jmax (maxBlockSize, 1), false, false, true);
 
     fixedHeadSeconds[0] = apvts.getRawParameterValue ("HEAD 1 TIME")->load() * 0.001f;
     fixedHeadSeconds[1] = apvts.getRawParameterValue ("HEAD 2 TIME")->load() * 0.001f;
@@ -179,8 +180,6 @@ void ProjectTapeGhost60AudioProcessor::updateFilters (double sampleRate)
         channels[(size_t) i].headEq[2].prepareLowShelf (sampleRate, 240.0f, 0.6f, 0.7f);
     }
 }
-
-void ProjectTapeGhost60AudioProcessor::ensureBufferSize() {}
 
 void ProjectTapeGhost60AudioProcessor::Biquad::prepareLowShelf (double sampleRate, float freqHz, float gainDb, float q)
 {
@@ -271,13 +270,13 @@ float ProjectTapeGhost60AudioProcessor::hermite4 (float ym1, float y0, float y1,
     return ((c3 * frac + c2) * frac + c1) * frac + c0;
 }
 
-float ProjectTapeGhost60AudioProcessor::readDelay (const TapeChannelState& s, int, double delaySamples) const noexcept
+float ProjectTapeGhost60AudioProcessor::readDelay (const TapeChannelState& s, double delaySamples) const noexcept
 {
-    const int len = bufferLength;
+    const int mask = bufferLength - 1;
     const double readPos = (double) s.writeIndex - delaySamples;
     const int base = (int) std::floor (readPos);
     const float frac = (float) (readPos - std::floor (readPos));
-    auto wrap = [len] (int idx) { idx %= len; return idx < 0 ? idx + len : idx; };
+    auto wrap = [mask] (int idx) { return idx & mask; };
     const float ym1 = s.buffer[(size_t) wrap (base - 1)];
     const float y0  = s.buffer[(size_t) wrap (base + 0)];
     const float y1  = s.buffer[(size_t) wrap (base + 1)];
@@ -303,7 +302,7 @@ float ProjectTapeGhost60AudioProcessor::generateNoise (TapeChannelState& s) noex
     return (u - s.lpfState) * 2.5f;
 }
 
-float ProjectTapeGhost60AudioProcessor::processHead (int headIndex, float /*input*/, float feedbackSample, int channelIndex, float age, float speedRatio) noexcept
+float ProjectTapeGhost60AudioProcessor::processHead (int headIndex, int channelIndex, float age, float speedRatio) noexcept
 {
     auto& ch = channels[(size_t) channelIndex];
     auto& s = ch.state;
@@ -329,7 +328,7 @@ float ProjectTapeGhost60AudioProcessor::processHead (int headIndex, float /*inpu
         s.headDelayOffset[(size_t) headIndex] -= maxDelay;
         crossedBufferSeam = true;
     }
-    float delayed = readDelay (s, channelIndex, (double) delaySamples);
+    float delayed = readDelay (s, (double) delaySamples);
     auto& seamFade = s.headWrapFade[(size_t) headIndex];
     if (crossedBufferSeam)
         seamFade = 1.0f;
@@ -435,22 +434,6 @@ void ProjectTapeGhost60AudioProcessor::processBlock (juce::AudioBuffer<float>& b
     const float envRelease = 1.0f - std::exp (-1.0f / (0.120f * sr));
     const float meterRelease = std::exp (-1.0f / (meterReleaseSeconds * sr));
 
-    const bool canUseTempDry = tempDryBuffer.getNumSamples() >= numSamples;
-    const bool canUseTempWet = tempWetBuffer.getNumSamples() >= numSamples;
-    for (int ch = 0; ch < 2; ++ch)
-    {
-        if (canUseTempDry)
-        {
-            if (buffer.getNumChannels() > ch)
-                tempDryBuffer.copyFrom (ch, 0, buffer, ch, 0, numSamples);
-            else
-                tempDryBuffer.clear (ch, 0, numSamples);
-        }
-
-        if (canUseTempWet)
-            tempWetBuffer.clear (ch, 0, numSamples);
-    }
-
     float phase = transportPhase.load (std::memory_order_relaxed);
     float peakInL  = meters.inputL.load  (std::memory_order_relaxed);
     float peakInR  = meters.inputR.load  (std::memory_order_relaxed);
@@ -521,9 +504,9 @@ void ProjectTapeGhost60AudioProcessor::processBlock (juce::AudioBuffer<float>& b
             s.buffer[(size_t) writeIndex] = record + tiny;
 
             float heads = 0.0f;
-            if (headEnable[0]) heads += processHead (0, record, regeneration, ch, age, currentTapeSpeed);
-            if (headEnable[1]) heads += processHead (1, record, regeneration, ch, age, currentTapeSpeed);
-            if (headEnable[2]) heads += processHead (2, record, regeneration, ch, age, currentTapeSpeed);
+            if (headEnable[0]) heads += processHead (0, ch, age, currentTapeSpeed);
+            if (headEnable[1]) heads += processHead (1, ch, age, currentTapeSpeed);
+            if (headEnable[2]) heads += processHead (2, ch, age, currentTapeSpeed);
             heads *= headScale;
 
             // Deénfasis aplicado una única vez sobre la suma de cabezales para evitar corrupción
@@ -545,9 +528,6 @@ void ProjectTapeGhost60AudioProcessor::processBlock (juce::AudioBuffer<float>& b
 
             if (buffer.getNumChannels() > ch)
                 buffer.setSample (ch, i, out);
-            if (canUseTempWet)
-                tempWetBuffer.setSample (ch, i, wet);
-
             const float outAbs = std::abs (out);
             if (ch == 0)
                 peakOutL = juce::jmax (outAbs, peakOutL * meterRelease);
@@ -557,7 +537,7 @@ void ProjectTapeGhost60AudioProcessor::processBlock (juce::AudioBuffer<float>& b
             // Mantener la cola de realimentación viva durante bypass para continuidad al reactivar.
             const float fbTarget = juce::jlimit (-1.0f, 1.0f, headsDeEmph);
             s.feedbackState += fbAlpha * (fbTarget - s.feedbackState);
-            s.writeIndex = (s.writeIndex + 1) % bufferLength;
+            s.writeIndex = (s.writeIndex + 1) & (bufferLength - 1);
         }
     }
 
