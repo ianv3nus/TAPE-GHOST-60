@@ -23,27 +23,31 @@ Installation
    - C:\Program Files\Common Files\VST3
 4. Rescan plugins in your DAW.
 
-Features
-- Stereo input stage with trim
-- Valve-style input and output coloration
-- Tape record saturation and compression
-- Continuous circular tape buffer
-- Three independently adjustable playback-head times (25–1200 ms)
-- Tape-speed control (0.5×–2.0×) with inverse echo-time response and smoothed Doppler transition
-- Head 1 / Head 2 / Head 3 selectors and combinations
-- Wow and flutter transport modulation
-- Tape age degradation and hiss
-- Analog-style feedback re-recording through the tape path
-- Stable bypass with tail continuity
-- Input/output meters
-- Tape transport visualization
+Engine (Mk I oriented)
+- Mono tape path: both inputs are mixed onto one record head; the dry signal stays stereo.
+- Valve stages with unity small-signal gain and AC coupling (no DC build-up).
+- Band-limited replay inside the feedback loop, so each repeat gets darker.
+- Playback heads in series: enabled heads add.
+- Treble saturates first (record pre-emphasis and exact inverse), low head bump, loop-joint dip.
+  VALVE 6BR8 drives the record valve harder.
+- Magnet-erase noise is recorded onto the tape; wow, flutter and drift scale with head distance.
+- SUSTAIN self-oscillates near the top of its travel.
 
-Historical model notes
-- The visual design and signal path are inspired by the early valve-era Watkins Copicat Mk I.
-- Default head times are an explicitly documented engineering reconstruction, not factory-certified measurements; each head can be adjusted independently.
-- TAPE SPEED changes the effective head delay inversely and is smoothed to avoid unbounded read-position drift.
-- The architecture references the historical two-input era design in the modeling approach and documentation, while remaining a modern stereo plugin.
-- Tape erasure behavior is represented in the historical model description as occurring via a permanent magnet on the tape tension mechanism.
+Interface
+- Open carrying case with triangular tape path, erase magnet on the tension arm, four heads.
+- COLOUR menu: Auto, 1958 gold, 1959 blue, 1959 worn gold, 1960 petrol blue (piano keys),
+  1960 blue with pointer knobs (toggles), late copper. Saved with the session.
+- Auto follows VALVE 6BR8: off = 1958 gold, on = 1959 blue. This pairing is a design choice,
+  not history: the original units carried 2x ECC83 and 1x 6BR8 together.
+- Rotary EFFECTS selector picks one head; the key and toggle schemes allow combinations.
+- Lower strip: controls the original unit did not have.
+- Own name and emblem; no third-party brand names or logos.
+
+Open items
+- Head times (105 / 210 / 315 ms): 104.5 ms measured from one recording of a valve unit and
+  assumed to be head 1; heads 2 and 3 are extrapolated.
+- Treble loss per repeat is tuned roughly against that recording; saturation is not measured.
+- The layout follows user-supplied photos; dimensions are approximate.
 
 Parameter reference
 | Name | ID | Type | Range | Default | Unit | Label |
