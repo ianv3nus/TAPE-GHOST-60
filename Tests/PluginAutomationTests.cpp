@@ -167,12 +167,14 @@ namespace
         setParamPlain (proc, "OUTPUT", 0.0f);
         setParamPlain (proc, "BYPASS", 0.0f);
 
-        for (int b = 0; b < 40; ++b)
+        // Run long enough for several complete echo recirculations. This catches
+        // slow feedback runaway that a short parameter sweep can miss.
+        for (int b = 0; b < 400; ++b)
         {
             fillSine (buffer, sampleRate, 220.0, 0.5f, phase);
             proc.processBlock (buffer, midi);
-            expect (bufferIsFiniteAndBounded (buffer),
-                    "Unstable output under max-feedback stress @ " + juce::String (sampleRate));
+            expect (bufferIsFiniteAndBounded (buffer, 32.0f),
+                    "Unstable output under sustained max-feedback stress @ " + juce::String (sampleRate));
         }
     }
 
