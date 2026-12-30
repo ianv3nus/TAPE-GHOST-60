@@ -71,11 +71,12 @@ namespace
     void testParameterInventory()
     {
         ProjectTapeGhost60AudioProcessor proc;
-        const std::array<const char*, 11> ids {
+        const std::array<const char*, 17> ids {
             "INPUT", "ECHO", "SUSTAIN",
             "HEAD 1", "HEAD 2", "HEAD 3",
             "TAPE AGE", "WOW", "FLUTTER",
-            "OUTPUT", "BYPASS"
+            "OUTPUT", "BYPASS", "HEAD 1 TIME", "HEAD 2 TIME",
+            "HEAD 3 TIME", "TEMPO SYNC", "TAPE SPEED", "VALVE 6BR8"
         };
 
         for (const char* id : ids)
@@ -115,11 +116,12 @@ namespace
         ProjectTapeGhost60AudioProcessor proc;
         proc.prepareToPlay (sampleRate, blockSize);
 
-        const std::array<const char*, 11> ids {
+        const std::array<const char*, 17> ids {
             "INPUT", "ECHO", "SUSTAIN",
             "HEAD 1", "HEAD 2", "HEAD 3",
             "TAPE AGE", "WOW", "FLUTTER",
-            "OUTPUT", "BYPASS"
+            "OUTPUT", "BYPASS", "HEAD 1 TIME", "HEAD 2 TIME",
+            "HEAD 3 TIME", "TEMPO SYNC", "TAPE SPEED", "VALVE 6BR8"
         };
         const std::array<float, 5> steps { 0.0f, 0.25f, 0.5f, 0.75f, 1.0f };
 
@@ -130,7 +132,9 @@ namespace
         for (const char* id : ids)
         {
             // HEAD 1-3 y BYPASS son parámetros booleanos: sólo tienen dos estados válidos.
-            const bool isBool = juce::String (id).startsWith ("HEAD") || juce::String (id) == "BYPASS";
+            const juce::String parameterId (id);
+            const bool isBool = parameterId == "HEAD 1" || parameterId == "HEAD 2" || parameterId == "HEAD 3"
+                             || parameterId == "BYPASS" || parameterId == "TEMPO SYNC" || parameterId == "VALVE 6BR8";
             const std::vector<float> parameterSteps = isBool
                 ? std::vector<float> { 0.0f, 1.0f }
                 : std::vector<float> (steps.begin(), steps.end());
@@ -223,11 +227,12 @@ namespace
     void testPresetPersistence()
     {
         ProjectTapeGhost60AudioProcessor src;
-        const std::array<const char*, 11> ids {
+        const std::array<const char*, 17> ids {
             "INPUT", "ECHO", "SUSTAIN",
             "HEAD 1", "HEAD 2", "HEAD 3",
             "TAPE AGE", "WOW", "FLUTTER",
-            "OUTPUT", "BYPASS"
+            "OUTPUT", "BYPASS", "HEAD 1 TIME", "HEAD 2 TIME",
+            "HEAD 3 TIME", "TEMPO SYNC", "TAPE SPEED", "VALVE 6BR8"
         };
 
         for (int pIdx = 0; pIdx < src.getNumPrograms(); ++pIdx)
