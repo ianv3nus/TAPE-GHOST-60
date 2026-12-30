@@ -14,71 +14,110 @@ juce::Font ProjectTapeGhost60AudioProcessorEditor::VintageLookAndFeel::getTextBu
 void ProjectTapeGhost60AudioProcessorEditor::VintageLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int width, int height, float sliderPosProportional,
                                                                                    float rotaryStartAngle, float rotaryEndAngle, juce::Slider&)
 {
-    auto bounds = juce::Rectangle<float> ((float) x, (float) y, (float) width, (float) height).reduced (3.0f);
-    const auto radius = juce::jmin (bounds.getWidth(), bounds.getHeight()) * 0.5f;
+    auto bounds = juce::Rectangle<float> ((float) x, (float) y, (float) width, (float) height).reduced (5.0f);
+    const float radius = juce::jmin (bounds.getWidth(), bounds.getHeight()) * 0.5f;
     const auto centre = bounds.getCentre();
-    const auto angle = rotaryStartAngle + sliderPosProportional * (rotaryEndAngle - rotaryStartAngle);
-    g.setColour (juce::Colour (0xffe6d6b5));
+    const float angle = rotaryStartAngle + sliderPosProportional * (rotaryEndAngle - rotaryStartAngle);
+
+    // Heavy, dark bakelite skirt with a machined brass retaining ring.
+    g.setColour (juce::Colour (0x66000000));
+    g.fillEllipse (bounds.translated (0.0f, 3.0f));
+    g.setGradientFill (juce::ColourGradient (juce::Colour (0xffd8c49a), centre.x, bounds.getY(),
+                                             juce::Colour (0xff57452e), centre.x, bounds.getBottom(), false));
     g.fillEllipse (bounds);
-    g.setColour (juce::Colour (0xff8d6428));
-    g.drawEllipse (bounds, 2.0f);
-    juce::Path p;
-    p.addCentredArc (centre.x, centre.y, radius * 0.72f, radius * 0.72f, 0.0f, rotaryStartAngle, angle, true);
-    g.setColour (juce::Colour (0xffb58a3b));
-    g.strokePath (p, juce::PathStrokeType (2.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-    auto pointer = juce::Path();
-    pointer.addRoundedRectangle (-1.5f, -radius * 0.65f, 3.0f, radius * 0.38f, 1.0f);
-    g.setColour (juce::Colour (0xfff5ead0));
+    g.setColour (juce::Colour (0xff3b2c1d));
+    g.drawEllipse (bounds, 2.2f);
+
+    auto face = bounds.reduced (radius * 0.16f);
+    g.setGradientFill (juce::ColourGradient (juce::Colour (0xff5a5145), face.getX(), face.getY(),
+                                             juce::Colour (0xff11100e), face.getRight(), face.getBottom(), true));
+    g.fillEllipse (face);
+    g.setColour (juce::Colour (0xff8e7955));
+    g.drawEllipse (face, 1.0f);
+
+    // Fine calibration marks engraved into the faceplate.
+    for (int i = 0; i <= 10; ++i)
+    {
+        const float a = rotaryStartAngle + (rotaryEndAngle - rotaryStartAngle) * (float) i / 10.0f;
+        const float inner = radius * 0.91f;
+        const float outer = radius * ((i % 5 == 0) ? 1.08f : 1.02f);
+        g.setColour (i % 5 == 0 ? juce::Colour (0xfff0dfb5) : juce::Colour (0xff806b49));
+        g.drawLine (centre.x + std::sin (a) * inner, centre.y - std::cos (a) * inner,
+                    centre.x + std::sin (a) * outer, centre.y - std::cos (a) * outer,
+                    i % 5 == 0 ? 1.5f : 0.8f);
+    }
+
+    juce::Path pointer;
+    pointer.addRoundedRectangle (-2.0f, -radius * 0.70f, 4.0f, radius * 0.43f, 1.5f);
+    g.setColour (juce::Colour (0xfff4e6c7));
     g.fillPath (pointer, juce::AffineTransform::rotation (angle).translated (centre.x, centre.y));
+    g.setColour (juce::Colour (0xffc6a66a));
+    g.fillEllipse (centre.x - 3.0f, centre.y - 3.0f, 6.0f, 6.0f);
 }
 
-void ProjectTapeGhost60AudioProcessorEditor::VintageLookAndFeel::drawToggleButton (juce::Graphics& g, juce::ToggleButton& button, bool, bool)
+void ProjectTapeGhost60AudioProcessorEditor::VintageLookAndFeel::drawToggleButton (juce::Graphics& g, juce::ToggleButton& button, bool highlighted, bool pressed)
 {
     auto area = button.getLocalBounds().toFloat().reduced (3.0f);
-    g.setColour (button.getToggleState() ? juce::Colour (0xffd9b66e) : juce::Colour (0xffe6d4a5));
+    const bool active = button.getToggleState();
+    const auto face = active ? juce::Colour (0xff8e2d20) : juce::Colour (0xff28231c);
+    g.setColour (juce::Colour (0x77000000));
+    g.fillRoundedRectangle (area.translated (0.0f, 2.0f), 4.0f);
+    g.setGradientFill (juce::ColourGradient (face.brighter (highlighted ? 0.22f : 0.08f), area.getX(), area.getY(),
+                                             face.darker (pressed ? 0.35f : 0.12f), area.getX(), area.getBottom(), false));
     g.fillRoundedRectangle (area, 4.0f);
-    g.setColour (juce::Colour (0xfff0e0b8));
+    g.setColour (juce::Colour (0xffb99a60));
     g.drawRoundedRectangle (area, 4.0f, 1.2f);
-    g.setColour (juce::Colours::black);
-    g.setFont (juce::Font (juce::FontOptions (12.0f)));
-    g.drawFittedText (button.getButtonText(), button.getLocalBounds(), juce::Justification::centred, 1);
+    g.setColour (active ? juce::Colour (0xffffe7c0) : juce::Colour (0xffc9b994));
+    g.setFont (juce::Font (juce::FontOptions (11.0f).withStyle ("Bold")));
+    g.drawFittedText (button.getButtonText(), button.getLocalBounds().reduced (3, 0), juce::Justification::centred, 1);
 }
 
 void ProjectTapeGhost60AudioProcessorEditor::MeterComponent::paint (juce::Graphics& g)
 {
-    g.fillAll (juce::Colour (0xff282018));
-    auto bounds = getLocalBounds().toFloat().reduced (4.0f);
-    constexpr float gap = 6.0f;
-    const float colWidth = (bounds.getWidth() - gap * 3.0f) * 0.25f;
+    g.fillAll (juce::Colour (0xff241d16));
+    auto bounds = getLocalBounds().toFloat().reduced (3.0f);
+    const float gap = 5.0f;
+    const float cellWidth = (bounds.getWidth() - gap * 3.0f) * 0.25f;
 
-    auto drawMeter = [&g] (juce::Rectangle<float> r, float value, const juce::String& name)
+    auto drawVu = [&g] (juce::Rectangle<float> cell, float value, const juce::String& label)
     {
-        g.setColour (juce::Colour (0xff8d6428));
-        g.drawRect (r.toNearestInt(), 1);
-
-        auto inner = r.reduced (2.0f);
-        auto labelArea = inner.removeFromTop (14.0f);
-        auto barArea = inner.reduced (0.0f, 2.0f);
-        const float level = juce::jlimit (0.0f, 1.0f, value);
-        auto fill = barArea.removeFromBottom (barArea.getHeight() * level);
-
-        g.setColour (juce::Colour (0xffe6c77d));
-        g.fillRect (fill);
-
-        g.setColour (juce::Colour (0xfff5ead0));
-        g.setFont (juce::Font (juce::FontOptions (11.0f)));
-        g.drawText (name, labelArea.toNearestInt(), juce::Justification::centred);
+        g.setColour (juce::Colour (0xffa88952));
+        g.drawRoundedRectangle (cell, 3.0f, 1.0f);
+        auto dial = cell.reduced (4.0f);
+        g.setColour (juce::Colour (0xffd7c39b));
+        g.setFont (juce::Font (juce::FontOptions (9.5f).withStyle ("Bold")));
+        g.drawText (label, dial.removeFromTop (11.0f).toNearestInt(), juce::Justification::centred);
+        const auto centre = juce::Point<float> (dial.getCentreX(), dial.getBottom() - 2.0f);
+        const float radius = juce::jmax (8.0f, juce::jmin (dial.getWidth() * 0.46f, dial.getHeight() * 0.86f));
+        const float start = -2.42f, end = -0.72f;
+        juce::Path scale;
+        scale.addCentredArc (centre.x, centre.y, radius, radius, 0.0f, start, end, true);
+        g.setColour (juce::Colour (0xffe3d3b2));
+        g.strokePath (scale, juce::PathStrokeType (1.2f));
+        for (int i = 0; i <= 10; ++i)
+        {
+            const float a = start + (end - start) * (float) i / 10.0f;
+            const float r1 = radius * 0.84f, r2 = radius * ((i % 5 == 0) ? 1.0f : 0.93f);
+            g.drawLine (centre.x + std::cos (a) * r1, centre.y + std::sin (a) * r1,
+                        centre.x + std::cos (a) * r2, centre.y + std::sin (a) * r2, 0.8f);
+        }
+        const float needleAngle = start + (end - start) * juce::jlimit (0.0f, 1.0f, value);
+        g.setColour (juce::Colour (0xffa52d20));
+        g.drawLine (centre.x, centre.y, centre.x + std::cos (needleAngle) * radius * 0.78f,
+                    centre.y + std::sin (needleAngle) * radius * 0.78f, 1.5f);
+        g.setColour (juce::Colour (0xffd7c39b));
+        g.fillEllipse (centre.x - 2.2f, centre.y - 2.2f, 4.4f, 4.4f);
     };
 
-    const auto inLRect  = bounds.removeFromLeft (colWidth); bounds.removeFromLeft (gap);
-    const auto inRRect  = bounds.removeFromLeft (colWidth); bounds.removeFromLeft (gap);
-    const auto outLRect = bounds.removeFromLeft (colWidth); bounds.removeFromLeft (gap);
-    const auto outRRect = bounds;
-
-    drawMeter (inLRect,  inputL,  "IN L");
-    drawMeter (inRRect,  inputR,  "IN R");
-    drawMeter (outLRect, outputL, "OUT L");
-    drawMeter (outRRect, outputR, "OUT R");
+    auto cell = [&] (int index)
+    {
+        return juce::Rectangle<float> (bounds.getX() + (cellWidth + gap) * (float) index,
+                                       bounds.getY(), cellWidth, bounds.getHeight());
+    };
+    drawVu (cell (0), inputL, "INPUT L");
+    drawVu (cell (1), inputR, "INPUT R");
+    drawVu (cell (2), outputL, "OUTPUT L");
+    drawVu (cell (3), outputR, "OUTPUT R");
 }
 
 void ProjectTapeGhost60AudioProcessorEditor::TransportComponent::setTransport (float p, std::array<float, 3> heads, std::array<bool, 3> enables) noexcept
@@ -88,19 +127,45 @@ void ProjectTapeGhost60AudioProcessorEditor::TransportComponent::setTransport (f
 
 void ProjectTapeGhost60AudioProcessorEditor::TransportComponent::paint (juce::Graphics& g)
 {
-    g.fillAll (juce::Colour (0xff30251b));
-    auto r = getLocalBounds().toFloat().reduced (6.0f);
-    g.setColour (juce::Colour (0xff8d6428));
-    g.drawRoundedRectangle (r, 6.0f, 1.5f);
-    auto cx = r.getX() + 20.0f + phase * (r.getWidth() - 40.0f);
-    g.setColour (juce::Colour (0xfff5ead0));
-    g.fillEllipse (cx - 6.0f, r.getCentreY() - 6.0f, 12.0f, 12.0f);
+    g.fillAll (juce::Colour (0xff17130f));
+    auto r = getLocalBounds().toFloat().reduced (5.0f);
+    g.setGradientFill (juce::ColourGradient (juce::Colour (0xff393027), r.getX(), r.getY(),
+                                             juce::Colour (0xff15120e), r.getX(), r.getBottom(), false));
+    g.fillRoundedRectangle (r, 5.0f);
+    g.setColour (juce::Colour (0xffa88952));
+    g.drawRoundedRectangle (r, 5.0f, 1.2f);
+
+    const float cy = r.getCentreY();
+    const float leftReelX = r.getX() + r.getWidth() * 0.13f;
+    const float rightReelX = r.getRight() - r.getWidth() * 0.13f;
+    const float reelRadius = juce::jmin (r.getHeight() * 0.34f, 18.0f);
+    for (float rx : { leftReelX, rightReelX })
+    {
+        g.setColour (juce::Colour (0xff9a835d));
+        g.drawEllipse (rx - reelRadius, cy - reelRadius, reelRadius * 2.0f, reelRadius * 2.0f, 1.3f);
+        g.setColour (juce::Colour (0xffc9b994));
+        g.drawEllipse (rx - 3.0f, cy - 3.0f, 6.0f, 6.0f, 1.0f);
+    }
+
+    const float tapeLeft = leftReelX + reelRadius;
+    const float tapeRight = rightReelX - reelRadius;
+    g.setColour (juce::Colour (0xffc7a96d));
+    g.drawLine (tapeLeft, cy - 4.0f, tapeRight, cy - 4.0f, 2.0f);
+    g.drawLine (tapeLeft, cy + 4.0f, tapeRight, cy + 4.0f, 2.0f);
+
     for (int i = 0; i < 3; ++i)
     {
-        const float hx = r.getX() + 25.0f + headSeconds[(size_t) i] * 100.0f;
-        g.setColour (headEnabled[(size_t) i] ? juce::Colour (0xffd9b66e) : juce::Colour (0xff68502c));
-        g.fillRect (hx, r.getY() + 8.0f, 4.0f, r.getHeight() - 16.0f);
+        const float hx = tapeLeft + 12.0f + (tapeRight - tapeLeft - 24.0f) * (float) i / 2.0f;
+        g.setColour (headEnabled[(size_t) i] ? juce::Colour (0xffb43a27) : juce::Colour (0xff6a5940));
+        g.fillRoundedRectangle (hx - 4.0f, cy - 16.0f, 8.0f, 32.0f, 2.0f);
+        g.setColour (juce::Colour (0xffe7d7b5));
+        g.setFont (juce::Font (juce::FontOptions (9.0f).withStyle ("Bold")));
+        g.drawText (juce::String (i + 1), hx - 6.0f, cy + 17.0f, 12.0f, 10.0f, juce::Justification::centred);
     }
+
+    const float playX = tapeLeft + phase * (tapeRight - tapeLeft);
+    g.setColour (juce::Colour (0xffffd58a));
+    g.fillEllipse (playX - 3.0f, cy - 3.0f, 6.0f, 6.0f);
 }
 
 ProjectTapeGhost60AudioProcessorEditor::ProjectTapeGhost60AudioProcessorEditor (ProjectTapeGhost60AudioProcessor& p)
@@ -195,31 +260,47 @@ ProjectTapeGhost60AudioProcessorEditor::~ProjectTapeGhost60AudioProcessorEditor(
 
 void ProjectTapeGhost60AudioProcessorEditor::paint (juce::Graphics& g)
 {
-    auto bounds = getLocalBounds().toFloat().reduced (4.0f);
-    g.fillAll (juce::Colour (0xff40372d));
-    g.setColour (juce::Colour (0xff8d6428));
-    g.fillRoundedRectangle (bounds, 13.0f);
-    g.setColour (juce::Colour (0xffe8d8b8));
-    g.drawRoundedRectangle (bounds.reduced (3.0f), 11.0f, 3.0f);
-    auto face = bounds.reduced (13.0f);
-    g.setColour (juce::Colour (0xffb58a3b));
-    g.fillRoundedRectangle (face, 8.0f);
-    g.setColour (juce::Colour (0xfff5ead0));
-    g.drawRoundedRectangle (face, 8.0f, 1.5f);
-    // First-series reference: gold faceplate, white legends, dark cloth-covered case.
+    auto bounds = getLocalBounds().toFloat();
+    g.fillAll (juce::Colour (0xff17120e));
+
+    // Dark, worn cabinet with subtle horizontal wood-grain lines.
+    auto cabinet = bounds.reduced (3.0f);
+    g.setGradientFill (juce::ColourGradient (juce::Colour (0xff51402d), cabinet.getX(), cabinet.getY(),
+                                             juce::Colour (0xff211912), cabinet.getRight(), cabinet.getBottom(), false));
+    g.fillRoundedRectangle (cabinet, 12.0f);
+    g.setColour (juce::Colour (0xff100c08));
+    for (int i = 0; i < 22; ++i)
+    {
+        const float yy = cabinet.getY() + 8.0f + (float) i * (cabinet.getHeight() - 16.0f) / 22.0f;
+        g.drawLine (cabinet.getX() + 5.0f, yy, cabinet.getRight() - 5.0f, yy + std::sin ((float) i * 0.7f) * 1.5f, 0.45f);
+    }
+    g.setColour (juce::Colour (0xff9b7844));
+    g.drawRoundedRectangle (cabinet, 12.0f, 2.0f);
+
+    auto face = cabinet.reduced (11.0f);
+    g.setGradientFill (juce::ColourGradient (juce::Colour (0xffd0b77f), face.getX(), face.getY(),
+                                             juce::Colour (0xff8f6e3d), face.getRight(), face.getBottom(), false));
+    g.fillRoundedRectangle (face, 7.0f);
+    g.setColour (juce::Colour (0xffead9ad));
+    g.drawRoundedRectangle (face.reduced (2.0f), 6.0f, 1.3f);
+
+    // Four aged brass fasteners.
     for (auto point : { juce::Point<float> (face.getX() + 9.0f, face.getY() + 9.0f),
                         juce::Point<float> (face.getRight() - 9.0f, face.getY() + 9.0f),
                         juce::Point<float> (face.getX() + 9.0f, face.getBottom() - 9.0f),
                         juce::Point<float> (face.getRight() - 9.0f, face.getBottom() - 9.0f) })
     {
-        g.setColour (juce::Colour (0xff8c7650));
-        g.fillEllipse (point.x - 3.0f, point.y - 3.0f, 6.0f, 6.0f);
-        g.setColour (juce::Colour (0xffeadbb5));
-        g.drawLine (point.x - 1.8f, point.y, point.x + 1.8f, point.y, 1.0f);
+        g.setColour (juce::Colour (0xff59452b));
+        g.fillEllipse (point.x - 3.5f, point.y - 3.5f, 7.0f, 7.0f);
+        g.setColour (juce::Colour (0xffe4cf9e));
+        g.drawLine (point.x - 2.0f, point.y + 1.0f, point.x + 2.0f, point.y - 1.0f, 1.0f);
     }
-    auto logo = face.removeFromTop (5.0f);
-    g.setColour (juce::Colour (0xfff5ead0));
-    g.fillRect (logo);
+
+    auto badge = juce::Rectangle<float> (face.getCentreX() - 116.0f, face.getY() + 5.0f, 232.0f, 24.0f);
+    g.setColour (juce::Colour (0xff241b13));
+    g.fillRoundedRectangle (badge, 3.0f);
+    g.setColour (juce::Colour (0xffe4cf9e));
+    g.drawRoundedRectangle (badge, 3.0f, 1.0f);
 }
 
 void ProjectTapeGhost60AudioProcessorEditor::resized()
