@@ -182,6 +182,70 @@ namespace
         }
     }
 
+    void testTapeSpeedChangesEchoTimeWithoutRunaway()
+    {
+        constexpr double sampleRate = 44100.0;
+        constexpr int blockSize = 256;
+
+        auto measureEchoPeakMs = [=] (float speed) -> float
+        {
+            ProjectTapeGhost60AudioProcessor proc;
+            setParamPlain (proc, "INPUT", 0.0f);
+            setParamPlain (proc, "ECHO", 100.0f);
+            setParamPlain (proc, "SUSTAIN", 0.0f);
+            setParamPlain (proc, "HEAD 1", 1.0f);
+            setParamPlain (proc, "HEAD 2", 0.0f);
+            setParamPlain (proc, "HEAD 3", 0.0f);
+            setParamPlain (proc, "TAPE AGE", 0.0f);
+            setParamPlain (proc, "WOW", 0.0f);
+            setParamPlain (proc, "FLUTTER", 0.0f);
+            setParamPlain (proc, "OUTPUT", 0.0f);
+            setParamPlain (proc, "BYPASS", 0.0f);
+            setParamPlain (proc, "TAPE SPEED", speed);
+            proc.prepareToPlay (sampleRate, blockSize);
+
+            juce::AudioBuffer<float> buffer (2, blockSize);
+            juce::MidiBuffer midi;
+            float peak = 0.0f;
+            int peakAt = -1;
+            int absoluteSample = 0;
+
+            for (int block = 0; block < 20; ++block)
+            {
+                buffer.clear();
+                if (block == 0)
+                    buffer.setSample (0, 0, 0.5f);
+                proc.processBlock (buffer, midi);
+
+                for (int i = 0; i < blockSize; ++i)
+                {
+                    const int sample = absoluteSample + i;
+                    if (sample > (int) (sampleRate * 0.020) && sample < (int) (sampleRate * 0.110))
+                    {
+                        const float level = std::abs (buffer.getSample (0, i));
+                        if (level > peak)
+                        {
+                            peak = level;
+                            peakAt = sample;
+                        }
+                    }
+                }
+                absoluteSample += blockSize;
+            }
+
+            return peakAt >= 0 ? 1000.0f * (float) peakAt / (float) sampleRate : -1.0f;
+        };
+
+        const float normalSpeedPeak = measureEchoPeakMs (1.0f);
+        const float doubleSpeedPeak = measureEchoPeakMs (2.0f);
+        expect (normalSpeedPeak > 55.0f && normalSpeedPeak < 80.0f,
+                "Nominal tape speed did not produce the expected first-head echo window");
+        expect (doubleSpeedPeak > 25.0f && doubleSpeedPeak < 45.0f,
+                "2x tape speed did not halve the first-head echo time");
+        expect (doubleSpeedPeak < normalSpeedPeak * 0.70f,
+                "Tape speed did not change echo timing proportionally");
+    }
+
     void testUnityBypassAndTailContinuity()
     {
         constexpr double sampleRate = 48000.0;
@@ -370,6 +434,7 @@ int main()
 
     testParameterInventory();
     testFixedHeadTiming();
+    testTapeSpeedChangesEchoTimeWithoutRunaway();
     testAutomationSweep (44100.0);
     testAutomationSweep (48000.0);
     testUnityBypassAndTailContinuity();
