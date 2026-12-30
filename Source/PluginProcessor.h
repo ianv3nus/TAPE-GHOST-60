@@ -80,8 +80,8 @@ private:
         std::array<float, numHeads> headLastSample { 0.0f, 0.0f, 0.0f };
         std::array<juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear>, numHeads> headTime;
         float envelopeState = 0.0f;
-        juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> inputGainDb;
-        juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> outputGainDb;
+        juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> inputGain;
+        juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> outputGain;
         juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> echoLevel;
         juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> sustain;
         juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> tapeAge;
