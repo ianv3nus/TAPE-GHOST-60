@@ -189,8 +189,8 @@ ProjectTapeGhost60AudioProcessorEditor::ProjectTapeGhost60AudioProcessorEditor (
 
     auto setupGroup = [this] (juce::GroupComponent& group)
     {
-        group.setColour (juce::GroupComponent::outlineColourId, juce::Colour (0xff8d6428));
-        group.setColour (juce::GroupComponent::textColourId, juce::Colour (0xfff5ead0));
+        group.setColour (juce::GroupComponent::outlineColourId, juce::Colour (0xff947444));
+        group.setColour (juce::GroupComponent::textColourId, juce::Colour (0xff3a2918));
         addAndMakeVisible (group);
     };
 
@@ -214,7 +214,7 @@ ProjectTapeGhost60AudioProcessorEditor::ProjectTapeGhost60AudioProcessorEditor (
     {
         l.setText (text, juce::dontSendNotification);
         l.setJustificationType (juce::Justification::centred);
-        l.setColour (juce::Label::textColourId, juce::Colour (0xfff5ead0));
+        l.setColour (juce::Label::textColourId, juce::Colour (0xff382718));
         l.setFont (juce::Font (juce::FontOptions (11.5f)));
         addAndMakeVisible (l);
     };
