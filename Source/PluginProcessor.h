@@ -70,14 +70,10 @@ private:
         int writeIndex = 0;
         float dcBias = 0.0f;
         uint32_t noiseState = 0x12345678u;
-        float driftState = 0.0f;
         float flutterPhase = 0.0f;
         float wowPhase = 0.0f;
         float lpfState = 0.0f;
         float feedbackState = 0.0f;
-        std::array<float, numHeads> headDelayOffset { 0.0f, 0.0f, 0.0f };
-        std::array<float, numHeads> headWrapFade { 0.0f, 0.0f, 0.0f };
-        std::array<float, numHeads> headLastSample { 0.0f, 0.0f, 0.0f };
         std::array<juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear>, numHeads> headTime;
         float envelopeState = 0.0f;
         juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> inputGain;
