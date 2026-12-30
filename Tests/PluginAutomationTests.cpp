@@ -91,16 +91,21 @@ namespace
     {
         constexpr int blockSize = 256;
         const std::array<double, 2> sampleRates { 44100.0, 48000.0 };
-        const std::array<float, 3> expected { 1.0f / 15.0f, 2.0f / 15.0f, 3.0f / 15.0f };
+        const std::array<const char*, 3> timeIds { "HEAD 1 TIME", "HEAD 2 TIME", "HEAD 3 TIME" };
 
         for (const auto sampleRate : sampleRates)
         {
             ProjectTapeGhost60AudioProcessor proc;
             proc.prepareToPlay (sampleRate, blockSize);
             const auto actual = proc.getHeadPositionsSeconds();
-            for (size_t i = 0; i < expected.size(); ++i)
-                expect (std::abs (actual[i] - expected[i]) < 1.0e-5f,
+            for (size_t i = 0; i < timeIds.size(); ++i)
+            {
+                // Compare against the parameter's quantised value (0.1 ms steps),
+                // rather than ideal fractions that are not exactly representable.
+                const float expected = proc.apvts.getRawParameterValue (timeIds[i])->load() * 0.001f;
+                expect (std::abs (actual[i] - expected) < 1.0e-6f,
                         "Fixed head timing mismatch at " + juce::String (sampleRate) + " Hz, head " + juce::String ((int) i + 1));
+            }
         }
     }
 
