@@ -177,8 +177,8 @@ namespace
         {
             fillSine (buffer, sampleRate, 220.0, 0.5f, phase);
             proc.processBlock (buffer, midi);
-            expect (bufferIsFiniteAndBounded (buffer, 32.0f),
-                    "Unstable output under sustained max-feedback stress @ " + juce::String (sampleRate));
+            expect (bufferIsFiniteAndBounded (buffer, 1.001f),
+                    "Output exceeded the controlled analogue ceiling or became unstable under max-feedback stress @ " + juce::String (sampleRate));
         }
     }
 
