@@ -105,8 +105,8 @@ void ProjectTapeGhost60AudioProcessor::prepareToPlay (double sampleRate, int sam
         ch.state.lpfState = 0.0f;
         ch.state.feedbackState = 0.0f;
         ch.state.envelopeState = 0.0f;
-        ch.state.inputGainDb.reset (currentSampleRate, 0.02);
-        ch.state.outputGainDb.reset (currentSampleRate, 0.02);
+        ch.state.inputGain.reset (currentSampleRate, 0.02);
+        ch.state.outputGain.reset (currentSampleRate, 0.02);
         ch.state.echoLevel.reset (currentSampleRate, 0.02);
         ch.state.sustain.reset (currentSampleRate, 0.02);
         for (auto& offset : ch.state.headDelayOffset) offset = 0.0f;
@@ -153,13 +153,13 @@ void ProjectTapeGhost60AudioProcessor::prepareToPlay (double sampleRate, int sam
 
     for (auto& ch : channels)
     {
-        ch.state.inputGainDb.setCurrentAndTargetValue (pInput->load());
+        ch.state.inputGain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (pInput->load()));
         ch.state.echoLevel.setCurrentAndTargetValue (pEcho->load() * 0.01f);
         ch.state.sustain.setCurrentAndTargetValue (pSustain->load() * 0.01f);
         ch.state.tapeAge.setCurrentAndTargetValue (pAge->load() * 0.01f);
         ch.state.wow.setCurrentAndTargetValue (pWow->load() * 0.01f);
         ch.state.flutter.setCurrentAndTargetValue (pFlutter->load() * 0.01f);
-        ch.state.outputGainDb.setCurrentAndTargetValue (pOutput->load());
+        ch.state.outputGain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (pOutput->load()));
         ch.state.bypass.setCurrentAndTargetValue (pBypass->load());
     }
 }
@@ -241,10 +241,13 @@ float ProjectTapeGhost60AudioProcessor::Biquad::process (float x) noexcept
 float ProjectTapeGhost60AudioProcessor::softClipValve (float x, float drive) noexcept
 {
     const float d = juce::jlimit (0.0f, 3.0f, drive);
-    const float a = x * (1.0f + 0.55f * d);
-    const float b = 0.07f * d * x * x * (x >= 0.0f ? 1.0f : -0.85f);
-    const float c = 0.12f * d * d * x * x * x;
-    return std::tanh (a + b + c);
+    // Level-normalised, restrained asymmetric valve curve. The previous cubic
+    // curve applied heavy compression even at nominal input level and could
+    // make parameter sweeps collapse into an unexpectedly hard, digital sound.
+    const float amount = 1.0f + 0.10f * d;
+    const float asymmetry = 0.012f * d;
+    const float reference = juce::jmax (0.001f, std::tanh (amount + asymmetry));
+    return std::tanh (amount * x + asymmetry * x * x) / reference;
 }
 
 float ProjectTapeGhost60AudioProcessor::saturateTape (float x, float drive, float compression) noexcept
@@ -345,7 +348,9 @@ float ProjectTapeGhost60AudioProcessor::processHead (int headIndex, float /*inpu
     s.headDelayOffset[(size_t) headIndex] += 1.0f - readRate;
     if (s.headDelayOffset[(size_t) headIndex] > maxDelay) s.headDelayOffset[(size_t) headIndex] -= maxDelay;
     else if (s.headDelayOffset[(size_t) headIndex] < -maxDelay) s.headDelayOffset[(size_t) headIndex] += maxDelay;
-    float head = delayed + 0.25f * feedbackSample;
+    // Feedback is injected once at the record head. Adding another 25% here
+    // created a second hidden feedback path and made high SUSTAIN unpredictable.
+    float head = delayed;
     head = ch.headEq[(size_t) headIndex].process (head);
     const float ageLoss = 1.0f / (1.0f + 0.020f * (1.0f + age));
     return head * ageLoss;
@@ -364,13 +369,13 @@ void ProjectTapeGhost60AudioProcessor::updateSmoothedTargets()
 
     for (auto& ch : channels)
     {
-        ch.state.inputGainDb.setTargetValue (pInput->load());
+        ch.state.inputGain.setTargetValue (juce::Decibels::decibelsToGain (pInput->load()));
         ch.state.echoLevel.setTargetValue (pEcho->load() * 0.01f);
         ch.state.sustain.setTargetValue (pSustain->load() * 0.01f);
         ch.state.tapeAge.setTargetValue (pAge->load() * 0.01f);
         ch.state.wow.setTargetValue (pWow->load() * 0.01f);
         ch.state.flutter.setTargetValue (pFlutter->load() * 0.01f);
-        ch.state.outputGainDb.setTargetValue (pOutput->load());
+        ch.state.outputGain.setTargetValue (juce::Decibels::decibelsToGain (pOutput->load()));
         ch.state.bypass.setTargetValue (pBypass->load());
     }
 }
@@ -399,6 +404,9 @@ void ProjectTapeGhost60AudioProcessor::processBlock (juce::AudioBuffer<float>& b
     juce::ScopedNoDenormals noDenormals;
     const int numSamples = buffer.getNumSamples();
     const bool tempoSync = apvts.getRawParameterValue ("TEMPO SYNC")->load (std::memory_order_relaxed) > 0.5f;
+    const bool use6BR8 = apvts.getRawParameterValue ("VALVE 6BR8")->load (std::memory_order_relaxed) > 0.5f;
+    const float valveDrive = use6BR8 ? 0.72f : 0.88f;
+    const float valveBias = use6BR8 ? 0.018f : 0.035f;
     double hostBpm = 120.0;
     if (auto* playHead = getPlayHead())
         if (auto position = playHead->getPosition())
@@ -472,11 +480,10 @@ void ProjectTapeGhost60AudioProcessor::processBlock (juce::AudioBuffer<float>& b
             else
                 peakInR = juce::jmax (inAbs, peakInR * meterRelease);
 
-            const bool use6BR8 = apvts.getRawParameterValue ("VALVE 6BR8")->load (std::memory_order_relaxed) > 0.5f;
-            const float valveDrive = use6BR8 ? 0.72f : 0.88f;
-            const float valveBias = use6BR8 ? 0.018f : 0.035f;
-            const float inGain = std::pow (10.0f, s.inputGainDb.getNextValue() / 20.0f);
-            const float outGain = std::pow (10.0f, s.outputGainDb.getNextValue() / 20.0f);
+            // Gains are converted from dB once per block in updateSmoothedTargets;
+            // the audio loop only advances linear smoothers (no per-sample pow()).
+            const float inGain = s.inputGain.getNextValue();
+            const float outGain = s.outputGain.getNextValue();
             const float echo = s.echoLevel.getNextValue();
             const float sustain = s.sustain.getNextValue();
             const float age = s.tapeAge.getNextValue();
@@ -500,7 +507,9 @@ void ProjectTapeGhost60AudioProcessor::processBlock (juce::AudioBuffer<float>& b
             x = saturateTape (x, 0.25f + 1.3f * sustain, 0.1f + 1.2f * age + 0.5f * dynComp) / (1.0f + 0.25f * dynComp);
             x = softClipValve (x + valveBias, (0.4f + 1.0f * sustain) * valveDrive) - valveBias;
 
-            const float fb = juce::jlimit (0.0f, 0.985f, 0.12f + 0.78f * sustain);
+            // Zero SUSTAIN now means zero regeneration; maximum approaches the
+            // controlled self-oscillation region of a tape echo.
+            const float fb = 0.985f * sustain * sustain * (3.0f - 2.0f * sustain);
             const float ownFb   = (ch == 0) ? fbPrevL : fbPrevR;
             const float crossFb = (ch == 0) ? fbPrevR : fbPrevL;
             const float regeneration = (0.94f * ownFb + 0.06f * crossFb) * fb;
