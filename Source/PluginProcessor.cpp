@@ -103,7 +103,6 @@ void ProjectTapeGhost60AudioProcessor::prepareToPlay (double sampleRate, int sam
         ch.state.writeIndex = 0;
         ch.state.dcBias = tiny;
         ch.state.noiseState = (chIdx == 0) ? 0x12345678u : 0x87654321u;
-        ch.state.driftState = 0.0f;
         ch.state.flutterPhase = 0.0f;
         ch.state.wowPhase = 0.0f;
         ch.state.lpfState = 0.0f;
@@ -113,9 +112,6 @@ void ProjectTapeGhost60AudioProcessor::prepareToPlay (double sampleRate, int sam
         ch.state.outputGain.reset (currentSampleRate, 0.02);
         ch.state.echoLevel.reset (currentSampleRate, 0.02);
         ch.state.sustain.reset (currentSampleRate, 0.02);
-        for (auto& offset : ch.state.headDelayOffset) offset = 0.0f;
-        for (auto& fade : ch.state.headWrapFade) fade = 0.0f;
-        for (auto& sample : ch.state.headLastSample) sample = 0.0f;
         ch.state.tapeAge.reset (currentSampleRate, 0.02);
         ch.state.wow.reset (currentSampleRate, 0.02);
         ch.state.flutter.reset (currentSampleRate, 0.02);
@@ -312,41 +308,16 @@ float ProjectTapeGhost60AudioProcessor::processHead (int headIndex, int channelI
     const float flutterDepth = 0.0002f + 0.0022f * ch.state.flutter.getCurrentValue();
     const float wowSamples = wowDepth * std::sin (s.wowPhase + 0.17f * headIndex) * (float) currentSampleRate;
     const float flutterSamples = (0.1f * flutterDepth) * std::sin (s.flutterPhase + 0.37f * headIndex) * (float) currentSampleRate;
-    const float baseDelay = (float) (currentSampleRate * headSeconds);
-    float delaySamples = baseDelay + s.headDelayOffset[(size_t) headIndex] + wowSamples + flutterSamples;
-    const float maxDelay = (float) (bufferLength - 4);
-    bool crossedBufferSeam = false;
-    if (delaySamples < 1.0f)
-    {
-        delaySamples += maxDelay;
-        s.headDelayOffset[(size_t) headIndex] += maxDelay;
-        crossedBufferSeam = true;
-    }
-    else if (delaySamples > maxDelay)
-    {
-        delaySamples -= maxDelay;
-        s.headDelayOffset[(size_t) headIndex] -= maxDelay;
-        crossedBufferSeam = true;
-    }
-    float delayed = readDelay (s, (double) delaySamples);
-    auto& seamFade = s.headWrapFade[(size_t) headIndex];
-    if (crossedBufferSeam)
-        seamFade = 1.0f;
-    if (seamFade > 0.0f)
-    {
-        // 5 ms seam crossfade prevents a discontinuity when the virtual tape
-        // loop wraps during a large varispeed change.
-        delayed = s.headLastSample[(size_t) headIndex] * seamFade + delayed * (1.0f - seamFade);
-        seamFade = juce::jmax (0.0f, seamFade - 1.0f / (0.005f * (float) currentSampleRate));
-    }
-    s.headLastSample[(size_t) headIndex] = delayed;
-    // A moving playback head reads the recorded loop at the tape transport rate.
-    // The accumulated fractional offset creates the continuous Doppler/pitch glide
-    // heard when the user changes tape speed, rather than merely changing echo time.
-    const float readRate = juce::jlimit (0.5f, 2.0f, speedRatio * (1.0f + s.driftState));
-    s.headDelayOffset[(size_t) headIndex] += 1.0f - readRate;
-    if (s.headDelayOffset[(size_t) headIndex] > maxDelay) s.headDelayOffset[(size_t) headIndex] -= maxDelay;
-    else if (s.headDelayOffset[(size_t) headIndex] < -maxDelay) s.headDelayOffset[(size_t) headIndex] += maxDelay;
+
+    // The head's physical spacing is fixed, so its echo time is inversely
+    // proportional to transport speed. Smoothing TAPE SPEED makes the moving
+    // delay create a Doppler glide; it then settles instead of accumulating an
+    // unbounded read offset and periodically jumping around the circular buffer.
+    const float safeSpeed = juce::jlimit (0.5f, 2.0f, speedRatio);
+    const float baseDelay = (float) (currentSampleRate * headSeconds) / safeSpeed;
+    const float delaySamples = juce::jlimit (1.0f, (float) (bufferLength - 4),
+                                             baseDelay + wowSamples + flutterSamples);
+    const float delayed = readDelay (s, (double) delaySamples);
     // Feedback is injected once at the record head. Adding another 25% here
     // created a second hidden feedback path and made high SUSTAIN unpredictable.
     float head = delayed;
@@ -476,7 +447,6 @@ void ProjectTapeGhost60AudioProcessor::processBlock (juce::AudioBuffer<float>& b
 
             s.wowPhase += 2.0f * pi * (0.25f + 0.55f * wow) / sr;
             s.flutterPhase += 2.0f * pi * (4.0f + 8.0f * flutter) / sr;
-            s.driftState = 0.9999f * s.driftState + 0.0001f * ((generateNoise (s) * 0.0002f) + (wow * 0.0004f));
 
             float x = dry * inGain;
             x = softClipValve (x + valveBias, (0.8f + 1.8f * inGain) * valveDrive) - valveBias;
