@@ -73,7 +73,7 @@ bool ProjectTapeGhost60AudioProcessor::isMidiEffect() const { return false; }
 double ProjectTapeGhost60AudioProcessor::getTailLengthSeconds() const { return 2.0; }
 bool ProjectTapeGhost60AudioProcessor::hasEditor() const { return true; }
 int ProjectTapeGhost60AudioProcessor::getNumPrograms() { return numPrograms; }
-int ProjectTapeGhost60AudioProcessor::getCurrentProgram() { return currentProgram; }
+int ProjectTapeGhost60AudioProcessor::getCurrentProgram() { return currentProgram.load (std::memory_order_relaxed); }
 void ProjectTapeGhost60AudioProcessor::setCurrentProgram (int index) { loadProgramPreset (index); }
 const juce::String ProjectTapeGhost60AudioProcessor::getProgramName (int index) { return juce::isPositiveAndBelow (index, numPrograms) ? programNames[(size_t) index] : juce::String(); }
 void ProjectTapeGhost60AudioProcessor::changeProgramName (int, const juce::String&) {}
@@ -124,15 +124,15 @@ void ProjectTapeGhost60AudioProcessor::prepareToPlay (double sampleRate, int sam
     }
 
 
-    fixedHeadSeconds[0] = apvts.getRawParameterValue ("HEAD 1 TIME")->load() * 0.001f;
-    fixedHeadSeconds[1] = apvts.getRawParameterValue ("HEAD 2 TIME")->load() * 0.001f;
-    fixedHeadSeconds[2] = apvts.getRawParameterValue ("HEAD 3 TIME")->load() * 0.001f;
+    fixedHeadSeconds[0].store (apvts.getRawParameterValue ("HEAD 1 TIME")->load() * 0.001f, std::memory_order_relaxed);
+    fixedHeadSeconds[1].store (apvts.getRawParameterValue ("HEAD 2 TIME")->load() * 0.001f, std::memory_order_relaxed);
+    fixedHeadSeconds[2].store (apvts.getRawParameterValue ("HEAD 3 TIME")->load() * 0.001f, std::memory_order_relaxed);
     for (auto& ch : channels)
         for (int h = 0; h < numHeads; ++h)
         {
             auto& smoothedTime = ch.state.headTime[(size_t) h];
             smoothedTime.reset (currentSampleRate, 0.035);
-            smoothedTime.setCurrentAndTargetValue (fixedHeadSeconds[h]);
+            smoothedTime.setCurrentAndTargetValue (fixedHeadSeconds[(size_t) h].load (std::memory_order_relaxed));
         }
 
     tapeSpeed.reset (currentSampleRate, 0.12);
@@ -352,7 +352,11 @@ void ProjectTapeGhost60AudioProcessor::updateSmoothedTargets()
 
 std::array<float, ProjectTapeGhost60AudioProcessor::numHeads> ProjectTapeGhost60AudioProcessor::getHeadPositionsSeconds() const noexcept
 {
-    return { fixedHeadSeconds[0], fixedHeadSeconds[1], fixedHeadSeconds[2] };
+    return {
+        fixedHeadSeconds[0].load (std::memory_order_relaxed),
+        fixedHeadSeconds[1].load (std::memory_order_relaxed),
+        fixedHeadSeconds[2].load (std::memory_order_relaxed)
+    };
 }
 
 std::array<bool, ProjectTapeGhost60AudioProcessor::numHeads> ProjectTapeGhost60AudioProcessor::getHeadEnableStates() const noexcept
@@ -386,9 +390,10 @@ void ProjectTapeGhost60AudioProcessor::processBlock (juce::AudioBuffer<float>& b
     for (int h = 0; h < numHeads; ++h)
     {
         const double freeSeconds = apvts.getRawParameterValue (timeIds[h])->load (std::memory_order_relaxed) * 0.001;
-        fixedHeadSeconds[h] = (float) (tempoSync ? freeSeconds * 120.0 / hostBpm : freeSeconds);
+        const float headSeconds = (float) (tempoSync ? freeSeconds * 120.0 / hostBpm : freeSeconds);
+        fixedHeadSeconds[(size_t) h].store (headSeconds, std::memory_order_relaxed);
         for (auto& ch : channels)
-            ch.state.headTime[(size_t) h].setTargetValue (fixedHeadSeconds[h]);
+            ch.state.headTime[(size_t) h].setTargetValue (headSeconds);
     }
     if (numSamples <= 0 || bufferLength <= 4)
         return;
@@ -529,7 +534,7 @@ void ProjectTapeGhost60AudioProcessor::loadProgramPreset (int programIndex)
     if (! juce::isPositiveAndBelow (programIndex, numPrograms))
         return;
 
-    currentProgram = programIndex;
+    currentProgram.store (programIndex, std::memory_order_relaxed);
 
     auto set = [this] (const char* id, float v)
     {
@@ -551,7 +556,7 @@ void ProjectTapeGhost60AudioProcessor::loadProgramPreset (int programIndex)
 void ProjectTapeGhost60AudioProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
     auto state = apvts.copyState();
-    state.setProperty ("currentProgram", currentProgram, nullptr);
+    state.setProperty ("currentProgram", currentProgram.load (std::memory_order_relaxed), nullptr);
     std::unique_ptr<juce::XmlElement> xml (state.createXml());
     copyXmlToBinary (*xml, destData);
 }
@@ -568,7 +573,7 @@ void ProjectTapeGhost60AudioProcessor::setStateInformation (const void* data, in
             {
                 const int savedProgram = static_cast<int> (tree.getProperty ("currentProgram"));
                 if (juce::isPositiveAndBelow (savedProgram, numPrograms))
-                    currentProgram = savedProgram;
+                    currentProgram.store (savedProgram, std::memory_order_relaxed);
             }
             apvts.replaceState (tree);
         }

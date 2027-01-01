@@ -123,8 +123,8 @@ private:
     MeterValues meters;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> tapeSpeed;
     std::atomic<float> transportPhase { 0.0f };
-    float fixedHeadSeconds[numHeads] = { 0.0f, 0.0f, 0.0f };
-    int currentProgram = 0;
+    std::array<std::atomic<float>, numHeads> fixedHeadSeconds {};
+    std::atomic<int> currentProgram { 0 };
     std::array<juce::String, numPrograms> programNames;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ProjectTapeGhost60AudioProcessor)

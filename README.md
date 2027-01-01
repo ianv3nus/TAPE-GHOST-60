@@ -24,13 +24,13 @@ Installation
 4. Rescan plugins in your DAW.
 
 Engine (Mk I oriented)
-- Mono tape path: both inputs are mixed onto one record head; the dry signal stays stereo.
+- Linked stereo tape paths with separate left/right record buffers and subtle cross-channel feedback.
 - Valve stages with unity small-signal gain and AC coupling (no DC build-up).
 - Band-limited replay inside the feedback loop, so each repeat gets darker.
-- Playback heads in series: enabled heads add.
+- Enabled playback heads combine in parallel; their sum is normalized by the number of enabled heads to avoid sudden level jumps.
 - Treble saturates first (record pre-emphasis and exact inverse), low head bump, loop-joint dip.
   VALVE 6BR8 drives the record valve harder.
-- Magnet-erase noise is recorded onto the tape; wow, flutter and drift scale with head distance.
+- Low-level playback/electronics noise is added after the heads; wow, flutter and drift scale with head distance.
 - SUSTAIN self-oscillates near the top of its travel.
 
 Interface
@@ -44,9 +44,9 @@ Interface
 - Own name and emblem; no third-party brand names or logos.
 
 Open items
-- Head times (105 / 210 / 315 ms): 104.5 ms measured from one recording of a valve unit and
-  assumed to be head 1; heads 2 and 3 are extrapolated.
-- Treble loss per repeat is tuned roughly against that recording; saturation is not measured.
+- The current code uses provisional 66.67 / 133.33 / 200 ms head positions (1 / 2 / 3 inches at
+  an assumed 15 ips). These are engineering estimates, not verified factory measurements.
+- Treble loss and saturation have not been calibrated against a verified reference recording.
 - The layout follows user-supplied photos; dimensions are approximate.
 
 Parameter reference
@@ -78,7 +78,7 @@ Factory presets
 - Three-Head Texture
 
 Notes
-- Head timing is independently adjustable; TEMPO SYNC optionally scales all three times from the host BPM.
+- Head timing is adjustable; TEMPO SYNC optionally scales all three times from the host BPM.
 - Tape speed changes the effective head delay and creates a smoothed pitch glide while the transport control moves.
 - The feedback path is injected once at the record head; zero SUSTAIN means zero regeneration.
 - The output stage uses a soft analogue-style ceiling to prevent uncontrolled digital overs while retaining saturation inside the tape/feedback path.
