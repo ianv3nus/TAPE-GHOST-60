@@ -46,7 +46,7 @@ Interface
 Open items
 - Head times (105 / 210 / 315 ms): 104.5 ms measured from one recording of a valve unit and
   assumed to be head 1; heads 2 and 3 are extrapolated.
-- Treble loss per repeat is tuned roughly against that recording; saturation is not measured.
+- Treble loss, saturation, noise, wow and flutter are set by ear and calculation, not measured from a unit.
 - The layout follows user-supplied photos; dimensions are approximate.
 
 Parameter reference
@@ -61,9 +61,9 @@ Parameter reference
 | TAPE AGE | TAPE AGE | knob | 0..100 | 18 | % | Tape wear |
 | WOW | WOW | knob | 0..100 | 12 | % | Slow modulation |
 | FLUTTER | FLUTTER | knob | 0..100 | 8 | % | Fast modulation |
-| HEAD 1 TIME | HEAD 1 TIME | knob | 25..1200 | 66.67 | ms | Head 1 delay |
-| HEAD 2 TIME | HEAD 2 TIME | knob | 25..1200 | 133.33 | ms | Head 2 delay |
-| HEAD 3 TIME | HEAD 3 TIME | knob | 25..1200 | 200 | ms | Head 3 delay |
+| HEAD 1 TIME | HEAD 1 TIME | knob | 25..1200 | 105 | ms | Head 1 delay |
+| HEAD 2 TIME | HEAD 2 TIME | knob | 25..1200 | 210 | ms | Head 2 delay |
+| HEAD 3 TIME | HEAD 3 TIME | knob | 25..1200 | 315 | ms | Head 3 delay |
 | TAPE SPEED | TAPE SPEED | knob | 0.5..2.0 | 1.0 | × | Tape transport speed |
 | TEMPO SYNC | TEMPO SYNC | toggle | 0..1 | 0 | bool | Sync head times to DAW tempo |
 | VALVE 6BR8 | VALVE 6BR8 | toggle | 0..1 | 0 | bool | 6BR8 voicing (off = ECC83/12AX7) |

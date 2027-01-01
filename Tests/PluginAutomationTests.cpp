@@ -220,7 +220,7 @@ namespace
                 for (int i = 0; i < blockSize; ++i)
                 {
                     const int sample = absoluteSample + i;
-                    if (sample > (int) (sampleRate * 0.020) && sample < (int) (sampleRate * 0.110))
+                    if (sample > (int) (sampleRate * 0.030) && sample < (int) (sampleRate * 0.160))
                     {
                         const float level = std::abs (buffer.getSample (0, i));
                         if (level > peak)
@@ -238,9 +238,9 @@ namespace
 
         const float normalSpeedPeak = measureEchoPeakMs (1.0f);
         const float doubleSpeedPeak = measureEchoPeakMs (2.0f);
-        expect (normalSpeedPeak > 55.0f && normalSpeedPeak < 80.0f,
+        expect (normalSpeedPeak > 95.0f && normalSpeedPeak < 118.0f,
                 "Nominal tape speed did not produce the expected first-head echo window");
-        expect (doubleSpeedPeak > 25.0f && doubleSpeedPeak < 45.0f,
+        expect (doubleSpeedPeak > 45.0f && doubleSpeedPeak < 62.0f,
                 "2x tape speed did not halve the first-head echo time");
         expect (doubleSpeedPeak < normalSpeedPeak * 0.70f,
                 "Tape speed did not change echo timing proportionally");
@@ -370,11 +370,46 @@ namespace
             return maxEchoRms;
         };
 
-        const float rmsLow  = measureEchoRms (250.0);
+        const float rmsLow  = measureEchoRms (500.0);
         const float rmsHigh = measureEchoRms (8000.0);
-        expect (rmsLow > 0.01f, "Expected audible echo at 250 Hz");
-        expect (rmsHigh > rmsLow * 0.45f,
-                "High-frequency echo overly attenuated (rmsLow=" + juce::String (rmsLow) + ", rmsHigh=" + juce::String (rmsHigh) + ")");
+        expect (rmsLow > 0.01f, "Expected audible echo at 500 Hz");
+        // Tape replay is band limited, but the top end must not vanish altogether.
+        expect (rmsHigh > rmsLow * 0.12f && rmsHigh < rmsLow * 0.7f,
+                "Unexpected echo treble (rmsLow=" + juce::String (rmsLow) + ", rmsHigh=" + juce::String (rmsHigh) + ")");
+    }
+
+    float echoRmsAfterTone (float sustainPercent, int heads)
+    {
+        constexpr double sampleRate = 48000.0;
+        constexpr int blockSize = 480;
+        ProjectTapeGhost60AudioProcessor proc;
+        setParamPlain (proc, "ECHO", 100.0f);
+        setParamPlain (proc, "SUSTAIN", sustainPercent);
+        for (int h = 0; h < 3; ++h)
+            setParamPlain (proc, h == 0 ? "HEAD 1" : h == 1 ? "HEAD 2" : "HEAD 3", h < heads ? 1.0f : 0.0f);
+        proc.prepareToPlay (sampleRate, blockSize);
+        juce::AudioBuffer<float> buffer (2, blockSize);
+        juce::MidiBuffer midi;
+        double phase = 0.0;
+        for (int b = 0; b < 30; ++b) { fillSine (buffer, sampleRate, 600.0, 0.3f, phase); proc.processBlock (buffer, midi); }
+        float rms = 0.0f;
+        for (int b = 0; b < 800; ++b)
+        {
+            buffer.clear();
+            proc.processBlock (buffer, midi);
+            if (b >= 700) rms = juce::jmax (rms, computeRms (buffer));
+        }
+        return rms;
+    }
+
+    void testDecayAndSelfOscillation()
+    {
+        for (int heads = 1; heads <= 3; ++heads)
+        {
+            // Seven seconds later a moderate SUSTAIN has died down to the tape hiss.
+            expect (echoRmsAfterTone (40.0f, heads) < 0.004f, "Echo does not decay at SUSTAIN 40 with " + juce::String (heads) + " heads");
+            expect (echoRmsAfterTone (100.0f, heads) > 0.05f, "No self-oscillation at full SUSTAIN with " + juce::String (heads) + " heads");
+        }
     }
 
     void testMeterBallisticsAndNoise()
@@ -424,7 +459,7 @@ namespace
             for (int i = 0; i < blockSize; ++i)
                 diffSum += std::abs (buffer.getSample (0, i) - buffer.getSample (1, i));
         }
-        expect (diffSum > 1.0e-5f, "Expected stereo decorrelated tape hiss at TAPE AGE = 100%");
+        expect (diffSum < 1.0e-5f, "The tape path is mono: silence in should give the same hiss on both sides");
     }
 }
 
@@ -440,6 +475,7 @@ int main()
     testUnityBypassAndTailContinuity();
     testPresetPersistence();
     testEmphasisBalance();
+    testDecayAndSelfOscillation();
     testMeterBallisticsAndNoise();
 
     if (failures == 0)

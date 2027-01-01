@@ -64,64 +64,69 @@ public:
     float getFlutterModDepth() const noexcept;
 
 private:
-    struct TapeChannelState
-    {
-        std::vector<float> buffer;
-        int writeIndex = 0;
-        float dcBias = 0.0f;
-        uint32_t noiseState = 0x12345678u;
-        float flutterPhase = 0.0f;
-        float wowPhase = 0.0f;
-        float lpfState = 0.0f;
-        float feedbackState = 0.0f;
-        std::array<juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear>, numHeads> headTime;
-        float envelopeState = 0.0f;
-        juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> inputGain;
-        juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> outputGain;
-        juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> echoLevel;
-        juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> sustain;
-        juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> tapeAge;
-        juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> wow;
-        juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> flutter;
-        juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> bypass;
-    };
-
     struct Biquad
     {
         void prepareLowShelf (double sampleRate, float freqHz, float gainDb, float q);
         void prepareHighShelf (double sampleRate, float freqHz, float gainDb, float q);
         void prepareLowPass (double sampleRate, float freqHz, float q);
+        void prepareHighPass (double sampleRate, float freqHz, float q);
+        void preparePeak (double sampleRate, float freqHz, float gainDb, float q);
+        void makeInverseOf (const Biquad& other) noexcept;
         float process (float x) noexcept;
-        void reset() noexcept { x1 = x2 = y1 = y2 = 0.0f; }
+        void reset() noexcept { z1 = z2 = 0.0f; }
         float b0 = 1.0f, b1 = 0.0f, b2 = 0.0f, a1 = 0.0f, a2 = 0.0f;
-        float x1 = 0.0f, x2 = 0.0f, y1 = 0.0f, y2 = 0.0f;
+        float z1 = 0.0f, z2 = 0.0f;
     };
 
-    struct ChannelDSP
+    // tanh stage with unity small-signal gain, anti-aliased (first-order antiderivative).
+    struct Saturator
     {
-        TapeChannelState state;
-        Biquad preEmphasis;
-        Biquad postDeEmphasis;
-        Biquad headEq[numHeads];
-        Biquad outputTone;
+        float process (float x, float drive, float bias) noexcept;
+        void reset() noexcept { previous = 0.0f; }
+        float previous = 0.0f;
+    };
+
+    struct DcBlocker
+    {
+        float process (float x, float coeff) noexcept { const float y = x - x1 + coeff * y1; x1 = x; y1 = y; return y; }
+        void reset() noexcept { x1 = y1 = 0.0f; }
+        float x1 = 0.0f, y1 = 0.0f;
+    };
+
+    using Smoothed = juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear>;
+
+    // One mono tape loop: a record head and three replay heads.
+    struct Tape
+    {
+        std::vector<float> buffer;
+        int writeIndex = 0;
+        int loopPosition = 0;
+        Saturator preamp, magnetic, replayValve;
+        DcBlocker preampDc, replayDc;
+        Biquad recordEmphasis, recordDeEmphasis, headBump, lowCut, headLoss;
+        std::array<float, numHeads> headLowPass {};
+        float hissLow = 0.0f, hissHigh = 0.0f, drift = 0.0f, driftSmooth = 0.0f;
+        double wowPhase = 0.0, wowPhase2 = 0.0, flutterPhase = 0.0, flutterPhase2 = 0.0;
+        float feedback = 0.0f;
+        uint32_t noiseState = 0x12345678u;
     };
 
     void updateSmoothedTargets();
-    static float softClipValve (float x, float drive) noexcept;
-    static float saturateTape (float x, float drive, float compression) noexcept;
     static float hermite4 (float ym1, float y0, float y1, float y2, float frac) noexcept;
-    float readDelay (const TapeChannelState& s, double delaySamples) const noexcept;
-    float generateNoise (TapeChannelState& s) noexcept;
-    float processHead (int headIndex, int channelIndex, float age, float speedMod) noexcept;
+    float readDelay (double delaySamples) const noexcept;
+    float whiteNoise() noexcept;
     void updateFilters (double sampleRate);
+    void resetTape();
     void loadProgramPreset (int programIndex);
 
     double currentSampleRate = 44100.0;
-    int maxBlockSize = 512;
     int bufferLength = 0;
-    std::array<ChannelDSP, 2> channels;
+    int loopLength = 0;
+    Tape tape;
+    std::array<Smoothed, numHeads> headTime;
+    Smoothed inputGain, outputGain, echoLevel, sustain, tapeAge, wow, flutter, bypassAmount;
     MeterValues meters;
-    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> tapeSpeed;
+    Smoothed tapeSpeed;
     std::atomic<float> transportPhase { 0.0f };
     float fixedHeadSeconds[numHeads] = { 0.0f, 0.0f, 0.0f };
     int currentProgram = 0;

@@ -7,29 +7,12 @@ namespace
     constexpr float tiny = 1.0e-20f;
     constexpr int estimatedReferenceHeads = 3;
 
-    // Source-informed first-generation Copicat geometry reconstruction.
-    // Electronics & Music Maker (May 1983, p.33) describes the WEM Copicat as
-    // using a 15-inch tape loop and three replay heads at approximately 1-inch
-    // intervals. The surviving public sources do not state the original Mk I
-    // transport speed or the exact record-to-first-playback-head offset.
-    // For this fixed reconstruction, the first playback head is placed one
-    // documented interval downstream and the nominal transport speed is set to
-    // 15 ips (a period professional tape speed, but NOT verified as the Copicat
-    // motor speed). Result: 66.67 / 133.33 / 200.00 ms. These are explicit
-    // engineering reconstruction values, not factory-certified measurements.
-    constexpr float reconstructionTapeSpeedIps = 15.0f;
-    constexpr float inchesPerSecondToSeconds = 1.0f / reconstructionTapeSpeedIps;
-    constexpr float headSpacingInches = 1.0f;
-    constexpr float reconstructedHead1DistanceInches = headSpacingInches;
-    constexpr float reconstructedHead2DistanceInches = headSpacingInches * 2.0f;
-    constexpr float reconstructedHead3DistanceInches = headSpacingInches * 3.0f;
-    constexpr float reconstructedHead1Seconds = reconstructedHead1DistanceInches * inchesPerSecondToSeconds;
-    constexpr float reconstructedHead2Seconds = reconstructedHead2DistanceInches * inchesPerSecondToSeconds;
-    constexpr float reconstructedHead3Seconds = reconstructedHead3DistanceInches * inchesPerSecondToSeconds;
-    constexpr float maxHistoricalSeconds = 1.205f;
-    constexpr float emphasisFreqHz = 3200.0f;
-    constexpr float emphasisGainDb = 6.0f;
-    constexpr float emphasisQ = 0.70710678f;
+    // Head 1 at 104.5 ms was measured from one recording of a valve unit; heads 2
+    // and 3 are extrapolated from equal head spacing (estimates, see README).
+    constexpr float maxHistoricalSeconds = 2.45f;   // 1200 ms at half speed, plus modulation
+    constexpr float loopSeconds = 1.575f;           // 15 inch loop at 1 inch per 105 ms
+    constexpr float emphasisFreqHz = 3000.0f;
+    constexpr float emphasisGainDb = 7.0f;
     constexpr float meterReleaseSeconds = 0.250f;
 }
 
@@ -58,9 +41,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout ProjectTapeGhost60AudioProce
     params.push_back (std::make_unique<juce::AudioParameterFloat>  (juce::ParameterID { "OUTPUT", 1 },    "OUTPUT",   juce::NormalisableRange<float> (-24.0f, 24.0f, 0.01f), 0.0f));
     params.push_back (std::make_unique<juce::AudioParameterBool>   (juce::ParameterID { "BYPASS", 1 },    "BYPASS",   false));
     params.push_back (std::make_unique<juce::AudioParameterBool>   (juce::ParameterID { "VALVE 6BR8", 1 }, "VALVE 6BR8", false));
-    params.push_back (std::make_unique<juce::AudioParameterFloat>  (juce::ParameterID { "HEAD 1 TIME", 1 }, "HEAD 1 TIME", juce::NormalisableRange<float> (25.0f, 1200.0f, 0.1f), 66.67f));
-    params.push_back (std::make_unique<juce::AudioParameterFloat>  (juce::ParameterID { "HEAD 2 TIME", 1 }, "HEAD 2 TIME", juce::NormalisableRange<float> (25.0f, 1200.0f, 0.1f), 133.33f));
-    params.push_back (std::make_unique<juce::AudioParameterFloat>  (juce::ParameterID { "HEAD 3 TIME", 1 }, "HEAD 3 TIME", juce::NormalisableRange<float> (25.0f, 1200.0f, 0.1f), 200.0f));
+    params.push_back (std::make_unique<juce::AudioParameterFloat>  (juce::ParameterID { "HEAD 1 TIME", 1 }, "HEAD 1 TIME", juce::NormalisableRange<float> (25.0f, 1200.0f, 0.1f), 105.0f));
+    params.push_back (std::make_unique<juce::AudioParameterFloat>  (juce::ParameterID { "HEAD 2 TIME", 1 }, "HEAD 2 TIME", juce::NormalisableRange<float> (25.0f, 1200.0f, 0.1f), 210.0f));
+    params.push_back (std::make_unique<juce::AudioParameterFloat>  (juce::ParameterID { "HEAD 3 TIME", 1 }, "HEAD 3 TIME", juce::NormalisableRange<float> (25.0f, 1200.0f, 0.1f), 315.0f));
     params.push_back (std::make_unique<juce::AudioParameterBool>   (juce::ParameterID { "TEMPO SYNC", 1 }, "TEMPO SYNC", false));
     params.push_back (std::make_unique<juce::AudioParameterFloat>  (juce::ParameterID { "TAPE SPEED", 1 }, "TAPE SPEED", juce::NormalisableRange<float> (0.5f, 2.0f, 0.001f), 1.0f));
     return { params.begin(), params.end() };
@@ -70,7 +53,7 @@ const juce::String ProjectTapeGhost60AudioProcessor::getName() const { return Ju
 bool ProjectTapeGhost60AudioProcessor::acceptsMidi() const { return false; }
 bool ProjectTapeGhost60AudioProcessor::producesMidi() const { return false; }
 bool ProjectTapeGhost60AudioProcessor::isMidiEffect() const { return false; }
-double ProjectTapeGhost60AudioProcessor::getTailLengthSeconds() const { return 2.0; }
+double ProjectTapeGhost60AudioProcessor::getTailLengthSeconds() const { return 8.0; }
 bool ProjectTapeGhost60AudioProcessor::hasEditor() const { return true; }
 int ProjectTapeGhost60AudioProcessor::getNumPrograms() { return numPrograms; }
 int ProjectTapeGhost60AudioProcessor::getCurrentProgram() { return currentProgram; }
@@ -85,96 +68,60 @@ bool ProjectTapeGhost60AudioProcessor::isBusesLayoutSupported (const BusesLayout
     return in == juce::AudioChannelSet::stereo() && out == juce::AudioChannelSet::stereo();
 }
 
-void ProjectTapeGhost60AudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlockExpected)
+void ProjectTapeGhost60AudioProcessor::prepareToPlay (double sampleRate, int)
 {
     currentSampleRate = juce::jmax (1.0, sampleRate);
-    maxBlockSize = juce::jmax (1, samplesPerBlockExpected);
-    bufferLength = (int) std::ceil (currentSampleRate * maxHistoricalSeconds) + maxBlockSize + 8;
-    bufferLength = juce::jmax (bufferLength, 4096);
     // Power-of-two ring buffer allows index wrapping with a cheap bit mask.
-    int ringSize = 1;
-    while (ringSize < bufferLength) ringSize <<= 1;
+    int ringSize = 4096;
+    while (ringSize < (int) std::ceil (currentSampleRate * maxHistoricalSeconds) + 8) ringSize <<= 1;
     bufferLength = ringSize;
-
-    for (size_t chIdx = 0; chIdx < channels.size(); ++chIdx)
-    {
-        auto& ch = channels[chIdx];
-        ch.state.buffer.assign ((size_t) bufferLength, 0.0f);
-        ch.state.writeIndex = 0;
-        ch.state.dcBias = tiny;
-        ch.state.noiseState = (chIdx == 0) ? 0x12345678u : 0x87654321u;
-        ch.state.flutterPhase = 0.0f;
-        ch.state.wowPhase = 0.0f;
-        ch.state.lpfState = 0.0f;
-        ch.state.feedbackState = 0.0f;
-        ch.state.envelopeState = 0.0f;
-        ch.state.inputGain.reset (currentSampleRate, 0.02);
-        ch.state.outputGain.reset (currentSampleRate, 0.02);
-        ch.state.echoLevel.reset (currentSampleRate, 0.02);
-        ch.state.sustain.reset (currentSampleRate, 0.02);
-        ch.state.tapeAge.reset (currentSampleRate, 0.02);
-        ch.state.wow.reset (currentSampleRate, 0.02);
-        ch.state.flutter.reset (currentSampleRate, 0.02);
-        ch.state.bypass.reset (currentSampleRate, 0.02);
-        ch.preEmphasis.reset();
-        ch.postDeEmphasis.reset();
-        ch.outputTone.reset();
-        for (auto& f : ch.headEq)
-            f.reset();
-    }
-
-
-    fixedHeadSeconds[0] = apvts.getRawParameterValue ("HEAD 1 TIME")->load() * 0.001f;
-    fixedHeadSeconds[1] = apvts.getRawParameterValue ("HEAD 2 TIME")->load() * 0.001f;
-    fixedHeadSeconds[2] = apvts.getRawParameterValue ("HEAD 3 TIME")->load() * 0.001f;
-    for (auto& ch : channels)
-        for (int h = 0; h < numHeads; ++h)
-        {
-            auto& smoothedTime = ch.state.headTime[(size_t) h];
-            smoothedTime.reset (currentSampleRate, 0.035);
-            smoothedTime.setCurrentAndTargetValue (fixedHeadSeconds[h]);
-        }
-
-    tapeSpeed.reset (currentSampleRate, 0.12);
-    tapeSpeed.setCurrentAndTargetValue (apvts.getRawParameterValue ("TAPE SPEED")->load());
+    loopLength = (int) (currentSampleRate * loopSeconds);
+    tape.buffer.assign ((size_t) bufferLength, 0.0f);
+    resetTape();
     updateFilters (currentSampleRate);
 
-    const auto* pInput   = apvts.getRawParameterValue ("INPUT");
-    const auto* pEcho    = apvts.getRawParameterValue ("ECHO");
-    const auto* pSustain = apvts.getRawParameterValue ("SUSTAIN");
-    const auto* pAge     = apvts.getRawParameterValue ("TAPE AGE");
-    const auto* pWow     = apvts.getRawParameterValue ("WOW");
-    const auto* pFlutter = apvts.getRawParameterValue ("FLUTTER");
-    const auto* pOutput  = apvts.getRawParameterValue ("OUTPUT");
-    const auto* pBypass  = apvts.getRawParameterValue ("BYPASS");
+    for (auto* v : { &inputGain, &outputGain, &echoLevel, &sustain, &tapeAge, &wow, &flutter, &bypassAmount })
+        v->reset (currentSampleRate, 0.03);
+    updateSmoothedTargets();
+    for (auto* v : { &inputGain, &outputGain, &echoLevel, &sustain, &tapeAge, &wow, &flutter, &bypassAmount })
+        v->setCurrentAndTargetValue (v->getTargetValue());
 
-    for (auto& ch : channels)
+    const char* timeIds[numHeads] = { "HEAD 1 TIME", "HEAD 2 TIME", "HEAD 3 TIME" };
+    for (int h = 0; h < numHeads; ++h)
     {
-        ch.state.inputGain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (pInput->load()));
-        ch.state.echoLevel.setCurrentAndTargetValue (pEcho->load() * 0.01f);
-        ch.state.sustain.setCurrentAndTargetValue (pSustain->load() * 0.01f);
-        ch.state.tapeAge.setCurrentAndTargetValue (pAge->load() * 0.01f);
-        ch.state.wow.setCurrentAndTargetValue (pWow->load() * 0.01f);
-        ch.state.flutter.setCurrentAndTargetValue (pFlutter->load() * 0.01f);
-        ch.state.outputGain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (pOutput->load()));
-        ch.state.bypass.setCurrentAndTargetValue (pBypass->load());
+        fixedHeadSeconds[h] = apvts.getRawParameterValue (timeIds[h])->load() * 0.001f;
+        headTime[(size_t) h].reset (currentSampleRate, 0.25);
+        headTime[(size_t) h].setCurrentAndTargetValue (fixedHeadSeconds[h]);
     }
+    // A motor does not change speed instantly.
+    tapeSpeed.reset (currentSampleRate, 0.35);
+    tapeSpeed.setCurrentAndTargetValue (apvts.getRawParameterValue ("TAPE SPEED")->load());
+}
+
+void ProjectTapeGhost60AudioProcessor::resetTape()
+{
+    std::fill (tape.buffer.begin(), tape.buffer.end(), 0.0f);
+    tape.writeIndex = tape.loopPosition = 0;
+    for (auto* st : { &tape.preamp, &tape.magnetic, &tape.replayValve }) st->reset();
+    tape.preampDc.reset(); tape.replayDc.reset();
+    for (auto* f : { &tape.recordEmphasis, &tape.recordDeEmphasis, &tape.headBump, &tape.lowCut, &tape.headLoss }) f->reset();
+    tape.headLowPass.fill (0.0f);
+    tape.hissLow = tape.hissHigh = tape.drift = tape.driftSmooth = tape.feedback = 0.0f;
+    tape.wowPhase = tape.wowPhase2 = tape.flutterPhase = tape.flutterPhase2 = 0.0;
+    tape.noiseState = 0x12345678u;
 }
 
 void ProjectTapeGhost60AudioProcessor::releaseResources() {}
 
 void ProjectTapeGhost60AudioProcessor::updateFilters (double sampleRate)
 {
-    for (int i = 0; i < 2; ++i)
-    {
-        // Pareja complementaria exacta de preénfasis (+6 dB) y deénfasis (-6 dB) en high-shelf.
-        channels[(size_t) i].preEmphasis.prepareHighShelf (sampleRate, emphasisFreqHz, emphasisGainDb, emphasisQ);
-        channels[(size_t) i].postDeEmphasis.prepareHighShelf (sampleRate, emphasisFreqHz, -emphasisGainDb, emphasisQ);
-        channels[(size_t) i].outputTone.prepareLowPass (sampleRate, 12000.0f, 0.70710678f);
-        channels[(size_t) i].headEq[0].prepareLowShelf (sampleRate, 130.0f, 1.0f, 0.7f);
-        channels[(size_t) i].headEq[1].prepareLowShelf (sampleRate, 180.0f, 0.8f, 0.7f);
-        channels[(size_t) i].headEq[2].prepareLowShelf (sampleRate, 240.0f, 0.6f, 0.7f);
-    }
+    // Treble is boosted into the tape and cut by the exact inverse, so it saturates first.
+    tape.recordEmphasis.prepareHighShelf (sampleRate, emphasisFreqHz, emphasisGainDb, 0.70710678f);
+    tape.recordDeEmphasis.makeInverseOf (tape.recordEmphasis);
+    // Replay side, inside the feedback loop: every repeat passes through it again.
+    tape.headBump.preparePeak (sampleRate, 140.0f, 1.5f, 0.8f);
+    tape.lowCut.prepareHighPass (sampleRate, 85.0f, 0.70710678f);
+    tape.headLoss.prepareLowPass (sampleRate, 6500.0f, 0.6f);
 }
 
 void ProjectTapeGhost60AudioProcessor::Biquad::prepareLowShelf (double sampleRate, float freqHz, float gainDb, float q)
@@ -226,35 +173,49 @@ void ProjectTapeGhost60AudioProcessor::Biquad::prepareLowPass (double sampleRate
     b0 = b0n / a0n; b1 = b1n / a0n; b2 = b2n / a0n; a1 = a1n / a0n; a2 = a2n / a0n;
 }
 
+void ProjectTapeGhost60AudioProcessor::Biquad::prepareHighPass (double sampleRate, float freqHz, float q)
+{
+    const float w0 = 2.0f * pi * freqHz / (float) sampleRate;
+    const float cw = std::cos (w0), alpha = std::sin (w0) / (2.0f * q), a0 = 1.0f + alpha;
+    b0 = (1.0f + cw) * 0.5f / a0; b1 = -(1.0f + cw) / a0; b2 = b0;
+    a1 = -2.0f * cw / a0; a2 = (1.0f - alpha) / a0;
+}
+
+void ProjectTapeGhost60AudioProcessor::Biquad::preparePeak (double sampleRate, float freqHz, float gainDb, float q)
+{
+    const float A = std::pow (10.0f, gainDb / 40.0f);
+    const float w0 = 2.0f * pi * freqHz / (float) sampleRate;
+    const float cw = std::cos (w0), alpha = std::sin (w0) / (2.0f * q), a0 = 1.0f + alpha / A;
+    b0 = (1.0f + alpha * A) / a0; b1 = -2.0f * cw / a0; b2 = (1.0f - alpha * A) / a0;
+    a1 = b1; a2 = (1.0f - alpha / A) / a0;
+}
+
+void ProjectTapeGhost60AudioProcessor::Biquad::makeInverseOf (const Biquad& o) noexcept
+{
+    b0 = 1.0f / o.b0; b1 = o.a1 / o.b0; b2 = o.a2 / o.b0;
+    a1 = o.b1 / o.b0; a2 = o.b2 / o.b0;
+}
+
 float ProjectTapeGhost60AudioProcessor::Biquad::process (float x) noexcept
 {
-    const float y = b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
-    x2 = x1; x1 = x; y2 = y1; y1 = y;
+    const float y = b0 * x + z1;
+    z1 = b1 * x - a1 * y + z2;
+    z2 = b2 * x - a2 * y;
     return y;
 }
 
-float ProjectTapeGhost60AudioProcessor::softClipValve (float x, float drive) noexcept
+float ProjectTapeGhost60AudioProcessor::Saturator::process (float x, float drive, float bias) noexcept
 {
-    const float d = juce::jlimit (0.0f, 3.0f, drive);
-    // Level-normalised, restrained asymmetric valve curve. The previous cubic
-    // curve applied heavy compression even at nominal input level and could
-    // make parameter sweeps collapse into an unexpectedly hard, digital sound.
-    const float amount = 1.0f + 0.10f * d;
-    const float asymmetry = 0.012f * d;
-    const float reference = juce::jmax (0.001f, std::tanh (amount + asymmetry));
-    return std::tanh (amount * x + asymmetry * x * x) / reference;
-}
-
-float ProjectTapeGhost60AudioProcessor::saturateTape (float x, float drive, float compression) noexcept
-{
-    // Smooth, level-normalised magnetic-style saturation. The small even-order
-    // term introduces a restrained asymmetry instead of the hard rational knee
-    // that made transients sound clipped and overly digital.
-    const float amount = 1.0f + 0.35f * juce::jmax (0.0f, drive)
-                               + 0.25f * juce::jmax (0.0f, compression);
-    const float asymmetry = 0.018f * juce::jlimit (0.0f, 2.0f, compression);
-    const float reference = juce::jmax (0.001f, std::tanh (amount + asymmetry));
-    return std::tanh (amount * x + asymmetry * x * x) / reference;
+    // f(x) = (tanh (k (x + b)) - tanh (k b)) / (k (1 - tanh^2 (k b))), so f'(0) = 1.
+    // The bias gives the even harmonics of a single-ended valve stage.
+    const float u = drive * (x + bias), v = drive * (previous + bias);
+    const float offset = std::tanh (drive * bias);
+    previous = x;
+    // ln cosh(u), written so that it does not overflow.
+    const auto lnCosh = [] (float z) { const float m = std::abs (z); return m + std::log1p (std::exp (-2.0f * m)) - 0.69314718f; };
+    const float shaped = std::abs (u - v) > 1.0e-2f ? (lnCosh (u) - lnCosh (v)) / (u - v)
+                                                    : std::tanh (0.5f * (u + v));
+    return (shaped - offset) / (drive * (1.0f - offset * offset));
 }
 
 float ProjectTapeGhost60AudioProcessor::hermite4 (float ym1, float y0, float y1, float y2, float frac) noexcept
@@ -266,88 +227,38 @@ float ProjectTapeGhost60AudioProcessor::hermite4 (float ym1, float y0, float y1,
     return ((c3 * frac + c2) * frac + c1) * frac + c0;
 }
 
-float ProjectTapeGhost60AudioProcessor::readDelay (const TapeChannelState& s, double delaySamples) const noexcept
+float ProjectTapeGhost60AudioProcessor::readDelay (double delaySamples) const noexcept
 {
     const int mask = bufferLength - 1;
-    const double readPos = (double) s.writeIndex - delaySamples;
-    const int base = (int) std::floor (readPos);
-    const float frac = (float) (readPos - std::floor (readPos));
-    auto wrap = [mask] (int idx) { return idx & mask; };
-    const float ym1 = s.buffer[(size_t) wrap (base - 1)];
-    const float y0  = s.buffer[(size_t) wrap (base + 0)];
-    const float y1  = s.buffer[(size_t) wrap (base + 1)];
-    const float y2  = s.buffer[(size_t) wrap (base + 2)];
-    return hermite4 (ym1, y0, y1, y2, frac);
+    const double readPos = (double) tape.writeIndex - delaySamples;
+    const double whole = std::floor (readPos);
+    const int base = (int) whole;
+    const float frac = (float) (readPos - whole);
+    return hermite4 (tape.buffer[(size_t) ((base - 1) & mask)], tape.buffer[(size_t) (base & mask)],
+                     tape.buffer[(size_t) ((base + 1) & mask)], tape.buffer[(size_t) ((base + 2) & mask)], frac);
 }
 
-float ProjectTapeGhost60AudioProcessor::generateNoise (TapeChannelState& s) noexcept
+float ProjectTapeGhost60AudioProcessor::whiteNoise() noexcept
 {
-    // Xorshift32 entero determinista (evita overflow float, std::fmod y std::abs).
-    uint32_t state = s.noiseState;
-    if (state == 0u)
-        state = 0x6D2B79F5u;
+    uint32_t state = tape.noiseState;
     state ^= state << 13;
     state ^= state >> 17;
     state ^= state << 5;
-    s.noiseState = state;
-
-    const float u = static_cast<float> (state >> 8) * (1.0f / 8388608.0f) - 1.0f;
-    // Tape hiss is broadband/high-frequency noise, not low-frequency rumble.
-    // A one-pole high-pass removes DC/slow drift while retaining a soft noise bed.
-    s.lpfState = 0.995f * s.lpfState + 0.005f * u;
-    return (u - s.lpfState) * 2.5f;
-}
-
-float ProjectTapeGhost60AudioProcessor::processHead (int headIndex, int channelIndex, float age, float speedRatio) noexcept
-{
-    auto& ch = channels[(size_t) channelIndex];
-    auto& s = ch.state;
-
-    const float headSeconds = s.headTime[(size_t) headIndex].getNextValue();
-    const float wowDepth = 0.0008f + 0.0050f * ch.state.wow.getCurrentValue();
-    const float flutterDepth = 0.0002f + 0.0022f * ch.state.flutter.getCurrentValue();
-    const float wowSamples = wowDepth * std::sin (s.wowPhase + 0.17f * headIndex) * (float) currentSampleRate;
-    const float flutterSamples = (0.1f * flutterDepth) * std::sin (s.flutterPhase + 0.37f * headIndex) * (float) currentSampleRate;
-
-    // The head's physical spacing is fixed, so its echo time is inversely
-    // proportional to transport speed. Smoothing TAPE SPEED makes the moving
-    // delay create a Doppler glide; it then settles instead of accumulating an
-    // unbounded read offset and periodically jumping around the circular buffer.
-    const float safeSpeed = juce::jlimit (0.5f, 2.0f, speedRatio);
-    const float baseDelay = (float) (currentSampleRate * headSeconds) / safeSpeed;
-    const float delaySamples = juce::jlimit (1.0f, (float) (bufferLength - 4),
-                                             baseDelay + wowSamples + flutterSamples);
-    const float delayed = readDelay (s, (double) delaySamples);
-    // Feedback is injected once at the record head. Adding another 25% here
-    // created a second hidden feedback path and made high SUSTAIN unpredictable.
-    float head = delayed;
-    head = ch.headEq[(size_t) headIndex].process (head);
-    const float ageLoss = 1.0f / (1.0f + 0.020f * (1.0f + age));
-    return head * ageLoss;
+    tape.noiseState = state;
+    return static_cast<float> (state >> 8) * (1.0f / 8388608.0f) - 1.0f;
 }
 
 void ProjectTapeGhost60AudioProcessor::updateSmoothedTargets()
 {
-    const auto* pInput = apvts.getRawParameterValue ("INPUT");
-    const auto* pEcho = apvts.getRawParameterValue ("ECHO");
-    const auto* pSustain = apvts.getRawParameterValue ("SUSTAIN");
-    const auto* pAge = apvts.getRawParameterValue ("TAPE AGE");
-    const auto* pWow = apvts.getRawParameterValue ("WOW");
-    const auto* pFlutter = apvts.getRawParameterValue ("FLUTTER");
-    const auto* pOutput = apvts.getRawParameterValue ("OUTPUT");
-    const auto* pBypass = apvts.getRawParameterValue ("BYPASS");
-
-    for (auto& ch : channels)
-    {
-        ch.state.inputGain.setTargetValue (juce::Decibels::decibelsToGain (pInput->load()));
-        ch.state.echoLevel.setTargetValue (pEcho->load() * 0.01f);
-        ch.state.sustain.setTargetValue (pSustain->load() * 0.01f);
-        ch.state.tapeAge.setTargetValue (pAge->load() * 0.01f);
-        ch.state.wow.setTargetValue (pWow->load() * 0.01f);
-        ch.state.flutter.setTargetValue (pFlutter->load() * 0.01f);
-        ch.state.outputGain.setTargetValue (juce::Decibels::decibelsToGain (pOutput->load()));
-        ch.state.bypass.setTargetValue (pBypass->load());
-    }
+    const auto value = [this] (const char* id) { return apvts.getRawParameterValue (id)->load(); };
+    inputGain.setTargetValue (juce::Decibels::decibelsToGain (value ("INPUT")));
+    echoLevel.setTargetValue (value ("ECHO") * 0.01f);
+    sustain.setTargetValue (value ("SUSTAIN") * 0.01f);
+    tapeAge.setTargetValue (value ("TAPE AGE") * 0.01f);
+    wow.setTargetValue (value ("WOW") * 0.01f);
+    flutter.setTargetValue (value ("FLUTTER") * 0.01f);
+    outputGain.setTargetValue (juce::Decibels::decibelsToGain (value ("OUTPUT")));
+    bypassAmount.setTargetValue (value ("BYPASS"));
 }
 
 std::array<float, ProjectTapeGhost60AudioProcessor::numHeads> ProjectTapeGhost60AudioProcessor::getHeadPositionsSeconds() const noexcept
@@ -375,35 +286,50 @@ void ProjectTapeGhost60AudioProcessor::processBlock (juce::AudioBuffer<float>& b
     const int numSamples = buffer.getNumSamples();
     const bool tempoSync = apvts.getRawParameterValue ("TEMPO SYNC")->load (std::memory_order_relaxed) > 0.5f;
     const bool use6BR8 = apvts.getRawParameterValue ("VALVE 6BR8")->load (std::memory_order_relaxed) > 0.5f;
-    const float valveDrive = use6BR8 ? 0.72f : 0.88f;
-    const float valveBias = use6BR8 ? 0.018f : 0.035f;
     double hostBpm = 120.0;
     if (auto* playHead = getPlayHead())
         if (auto position = playHead->getPosition())
             if (auto bpm = position->getBpm())
                 hostBpm = juce::jlimit (20.0, 400.0, *bpm);
-    const char* timeIds[3] = { "HEAD 1 TIME", "HEAD 2 TIME", "HEAD 3 TIME" };
+    const char* timeIds[numHeads] = { "HEAD 1 TIME", "HEAD 2 TIME", "HEAD 3 TIME" };
     for (int h = 0; h < numHeads; ++h)
     {
         const double freeSeconds = apvts.getRawParameterValue (timeIds[h])->load (std::memory_order_relaxed) * 0.001;
-        fixedHeadSeconds[h] = (float) (tempoSync ? freeSeconds * 120.0 / hostBpm : freeSeconds);
-        for (auto& ch : channels)
-            ch.state.headTime[(size_t) h].setTargetValue (fixedHeadSeconds[h]);
+        fixedHeadSeconds[h] = (float) (tempoSync ? juce::jmin (1.2, freeSeconds * 120.0 / hostBpm) : freeSeconds);
+        headTime[(size_t) h].setTargetValue (fixedHeadSeconds[h]);
     }
-    if (numSamples <= 0 || bufferLength <= 4)
+    if (numSamples <= 0 || bufferLength <= 4 || buffer.getNumChannels() < 1)
         return;
 
     updateSmoothedTargets();
     tapeSpeed.setTargetValue (apvts.getRawParameterValue ("TAPE SPEED")->load (std::memory_order_relaxed));
 
     const auto headEnable = getHeadEnableStates();
-    const float headMask = (headEnable[0] ? 1.0f : 0.0f) + (headEnable[1] ? 1.0f : 0.0f) + (headEnable[2] ? 1.0f : 0.0f);
-    const float headScale = headMask > 0.0f ? 1.0f / headMask : 0.0f;
-    const float sr = (float) juce::jmax (1.0, currentSampleRate);
-    const float fbAlpha = 1.0f - std::exp (-2.0f * pi * 3500.0f / sr);
-    const float envAttack  = 1.0f - std::exp (-1.0f / (0.008f * sr));
-    const float envRelease = 1.0f - std::exp (-1.0f / (0.120f * sr));
+    const int activeHeads = (int) headEnable[0] + (int) headEnable[1] + (int) headEnable[2];
+    // Enabled heads add on the way out; regeneration is evened out so that
+    // SUSTAIN behaves about the same with one head or three.
+    const float feedbackScale = activeHeads > 0 ? std::pow ((float) activeHeads, -0.95f) : 0.0f;
+    const float sr = (float) currentSampleRate;
+    const float dcCoeff = 1.0f - 2.0f * pi * 15.0f / sr;
+    const float hissLowCoeff = 1.0f - std::exp (-2.0f * pi * 5500.0f / sr);
+    const float hissHighCoeff = 1.0f - std::exp (-2.0f * pi * 300.0f / sr);
+    const float driftCoeff = 1.0f - std::exp (-2.0f * pi * 0.6f / sr);
     const float meterRelease = std::exp (-1.0f / (meterReleaseSeconds * sr));
+    const float jointLength = 0.014f * sr;
+
+    // Replay treble depends on tape wear; each head sits a little differently.
+    const float age0 = tapeAge.getCurrentValue();
+    std::array<float, numHeads> headCoeff {};
+    const float headCutoff[numHeads] = { 6800.0f, 6100.0f, 5500.0f };
+    for (int h = 0; h < numHeads; ++h)
+        headCoeff[(size_t) h] = 1.0f - std::exp (-2.0f * pi * headCutoff[h] * (1.0f - 0.55f * age0) / sr);
+
+    const auto advance = [sr] (double& phase, double hz)
+    {
+        phase += juce::MathConstants<double>::twoPi * hz / sr;
+        if (phase >= juce::MathConstants<double>::twoPi) phase -= juce::MathConstants<double>::twoPi;
+        return (float) std::sin (phase);
+    };
 
     float phase = transportPhase.load (std::memory_order_relaxed);
     float peakInL  = meters.inputL.load  (std::memory_order_relaxed);
@@ -411,110 +337,105 @@ void ProjectTapeGhost60AudioProcessor::processBlock (juce::AudioBuffer<float>& b
     float peakOutL = meters.outputL.load (std::memory_order_relaxed);
     float peakOutR = meters.outputR.load (std::memory_order_relaxed);
 
+    const bool stereo = buffer.getNumChannels() > 1;
+    float* left = buffer.getWritePointer (0);
+    float* right = stereo ? buffer.getWritePointer (1) : nullptr;
+
     for (int i = 0; i < numSamples; ++i)
     {
-        phase += 1.0f / sr;
-        const float currentTapeSpeed = tapeSpeed.getNextValue();
-        if (phase > 1.0f)
-            phase -= 1.0f;
+        const float speed = juce::jlimit (0.5f, 2.0f, tapeSpeed.getNextValue());
+        phase += speed / sr / loopSeconds;
+        if (phase >= 1.0f) phase -= 1.0f;
 
-        const float fbPrevL = channels[0].state.feedbackState;
-        const float fbPrevR = channels[1].state.feedbackState;
+        const float dryL = left[i];
+        const float dryR = stereo ? right[i] : dryL;
+        peakInL = juce::jmax (std::abs (dryL), peakInL * meterRelease);
+        peakInR = juce::jmax (std::abs (dryR), peakInR * meterRelease);
 
-        for (int ch = 0; ch < 2; ++ch)
+        const float inGain = inputGain.getNextValue();
+        const float outGain = outputGain.getNextValue();
+        const float echo = echoLevel.getNextValue();
+        const float regen = sustain.getNextValue();
+        const float age = tapeAge.getNextValue();
+        const float wowAmount = wow.getNextValue();
+        const float flutterAmount = flutter.getNextValue();
+        const float bypass = bypassAmount.getNextValue();
+
+        // ---- Record side: one head, fed with both inputs mixed.
+        float x = 0.5f * (dryL + dryR) * inGain;
+        x = tape.preamp.process (x, use6BR8 ? 1.5f : 0.8f, use6BR8 ? 0.22f : 0.14f);
+        x = tape.preampDc.process (x, dcCoeff);
+        x += tape.feedback;
+
+        x = tape.recordEmphasis.process (x);
+        x = tape.magnetic.process (x, 1.15f + 0.9f * age, 0.04f);
+        x = tape.recordDeEmphasis.process (x);
+
+        // Hiss left by the magnet erase: recorded on the tape, about -66 dBFS when new.
+        const float white = whiteNoise();
+        tape.hissLow += hissLowCoeff * (white - tape.hissLow);
+        tape.hissHigh += hissHighCoeff * (tape.hissLow - tape.hissHigh);
+        x += (tape.hissLow - tape.hissHigh) * (0.0017f + 0.0055f * age * age);
+
+        // The splice in the loop: a short dip each time it passes the record head.
+        if ((float) tape.loopPosition < jointLength)
+            x *= 1.0f - (0.06f + 0.34f * age) * std::sin (pi * (float) tape.loopPosition / jointLength);
+        if (++tape.loopPosition >= loopLength) tape.loopPosition = 0;
+
+        tape.buffer[(size_t) tape.writeIndex] = x;
+
+        // ---- Transport: wow from the pinch wheel, flutter from the capstan, slow drift.
+        tape.drift += driftCoeff * (whiteNoise() - tape.drift);
+        tape.driftSmooth += driftCoeff * (tape.drift - tape.driftSmooth);
+        const float wowMs = (0.05f + 1.5f * wowAmount * wowAmount + 0.5f * wowAmount)
+                          * (0.75f * advance (tape.wowPhase, 0.73 * speed) + 0.25f * advance (tape.wowPhase2, 1.31 * speed)
+                             + 18.0f * tape.driftSmooth);
+        const float flutterMs = (0.006f + 0.11f * flutterAmount)
+                              * (0.7f * advance (tape.flutterPhase, 9.3 * speed) + 0.3f * advance (tape.flutterPhase2, 13.7 * speed));
+
+        // ---- Replay heads.
+        float heads = 0.0f;
+        for (int h = 0; h < numHeads; ++h)
         {
-            auto& dsp = channels[(size_t) ch];
-            auto& s = dsp.state;
-
-            const float in = buffer.getNumChannels() > ch ? buffer.getSample (ch, i) : 0.0f;
-            const float dry = in;
-            const float inAbs = std::abs (in);
-            if (ch == 0)
-                peakInL = juce::jmax (inAbs, peakInL * meterRelease);
-            else
-                peakInR = juce::jmax (inAbs, peakInR * meterRelease);
-
-            // Gains are converted from dB once per block in updateSmoothedTargets;
-            // the audio loop only advances linear smoothers (no per-sample pow()).
-            const float inGain = s.inputGain.getNextValue();
-            const float outGain = s.outputGain.getNextValue();
-            const float echo = s.echoLevel.getNextValue();
-            const float sustain = s.sustain.getNextValue();
-            const float age = s.tapeAge.getNextValue();
-            const float wow = s.wow.getNextValue();
-            const float flutter = s.flutter.getNextValue();
-            const float bypass = s.bypass.getNextValue();
-
-            s.wowPhase += 2.0f * pi * (0.25f + 0.55f * wow) / sr;
-            s.flutterPhase += 2.0f * pi * (4.0f + 8.0f * flutter) / sr;
-
-            float x = dry * inGain;
-            x = softClipValve (x + valveBias, (0.8f + 1.8f * inGain) * valveDrive) - valveBias;
-            x = dsp.preEmphasis.process (x);
-
-            const float absX = std::abs (x);
-            const float envCoeff = absX > s.envelopeState ? envAttack : envRelease;
-            s.envelopeState += envCoeff * (absX - s.envelopeState);
-            const float dynComp = juce::jlimit (0.0f, 1.0f, s.envelopeState * (0.35f + 0.65f * sustain));
-
-            x = saturateTape (x, 0.25f + 1.3f * sustain, 0.1f + 1.2f * age + 0.5f * dynComp) / (1.0f + 0.25f * dynComp);
-            x = softClipValve (x + valveBias, (0.4f + 1.0f * sustain) * valveDrive) - valveBias;
-
-            // Zero SUSTAIN now means zero regeneration; maximum approaches the
-            // controlled self-oscillation region of a tape echo.
-            const float fb = 0.985f * sustain * sustain * (3.0f - 2.0f * sustain);
-            const float ownFb   = (ch == 0) ? fbPrevL : fbPrevR;
-            const float crossFb = (ch == 0) ? fbPrevR : fbPrevL;
-            const float regeneration = (0.94f * ownFb + 0.06f * crossFb) * fb;
-            float record = x + regeneration;
-            record = saturateTape (record, 0.45f + 1.4f * sustain, 0.15f + 1.4f * age + 0.4f * dynComp);
-            record = softClipValve (record + valveBias, (0.7f + 1.5f * age) * valveDrive) - valveBias;
-
-            const int writeIndex = s.writeIndex;
-            s.buffer[(size_t) writeIndex] = record + tiny;
-
-            float heads = 0.0f;
-            if (headEnable[0]) heads += processHead (0, ch, age, currentTapeSpeed);
-            if (headEnable[1]) heads += processHead (1, ch, age, currentTapeSpeed);
-            if (headEnable[2]) heads += processHead (2, ch, age, currentTapeSpeed);
-            heads *= headScale;
-
-            // Deénfasis aplicado una única vez sobre la suma de cabezales para evitar corrupción
-            // de estado en combinaciones multi-cabezal y compensar exactamente el preénfasis.
-            const float headsDeEmph = dsp.postDeEmphasis.process (heads);
-
-            float noise = generateNoise (s) * (0.0015f + 0.010f * age);
-            noise += generateNoise (s) * (0.0008f + 0.004f * age);
-
-            float wet = headsDeEmph + noise;
-            wet = dsp.outputTone.process (wet);
-            wet = softClipValve (wet, 0.15f + 0.8f * age);
-
-            // ECHO controls the processed return; OUTPUT acts after the dry/wet sum.
-            // A gentle analogue-style output knee prevents uncontrolled over-range
-            // peaks from reaching the DAW while preserving deliberate tape distortion.
-            const float outputMix = (dry + wet * echo) * outGain;
-            const float outputMagnitude = std::abs (outputMix);
-            const float processed = outputMagnitude > 0.90f
-                ? std::copysign (0.90f + 0.10f * std::tanh ((outputMagnitude - 0.90f) * 10.0f), outputMix)
-                : outputMix;
-
-            // BYPASS returns the original signal intact (unity gain, click-free).
-            const float out = dry + (processed - dry) * (1.0f - bypass);
-
-            if (buffer.getNumChannels() > ch)
-                buffer.setSample (ch, i, out);
-            const float outAbs = std::abs (out);
-            if (ch == 0)
-                peakOutL = juce::jmax (outAbs, peakOutL * meterRelease);
-            else
-                peakOutR = juce::jmax (outAbs, peakOutR * meterRelease);
-
-            // Mantener la cola de realimentación viva durante bypass para continuidad al reactivar.
-            const float fbTarget = juce::jlimit (-1.0f, 1.0f, headsDeEmph);
-            s.feedbackState += fbAlpha * (fbTarget - s.feedbackState);
-            s.writeIndex = (s.writeIndex + 1) & (bufferLength - 1);
+            const float seconds = headTime[(size_t) h].getNextValue();
+            // Speed errors add up over the distance the tape travels to the head.
+            const float reach = seconds / 0.105f;
+            const double delay = juce::jlimit (2.0, (double) bufferLength - 4.0,
+                                               (double) (sr * (seconds + 0.001f * reach * (wowMs + flutterMs)) / speed));
+            auto& lp = tape.headLowPass[(size_t) h];
+            lp += headCoeff[(size_t) h] * (readDelay (delay) - lp);
+            if (headEnable[(size_t) h]) heads += lp;
         }
+
+        // ---- Replay electronics. The loop takes its signal after them.
+        float replay = tape.headBump.process (heads);
+        replay = tape.lowCut.process (replay);
+        replay = tape.headLoss.process (replay);
+        replay = tape.replayValve.process (replay, use6BR8 ? 0.75f : 0.55f, 0.1f);
+        replay = tape.replayDc.process (replay, dcCoeff);
+
+        // Self-oscillation starts a little past three quarters of the travel.
+        tape.feedback = replay * feedbackScale * 1.35f * std::pow (regen, 1.35f);
+        tape.writeIndex = (tape.writeIndex + 1) & (bufferLength - 1);
+
+        // ---- Output: the direct signal stays stereo, the echo is mono.
+        const float wet = replay * echo * 1.5f / std::sqrt (juce::jmax (1.0f, inGain));
+        const auto finish = [outGain, bypass] (float dry, float echoed)
+        {
+            const float mix = (dry + echoed) * outGain;
+            const float magnitude = std::abs (mix);
+            const float limited = magnitude > 0.90f
+                ? std::copysign (0.90f + 0.10f * std::tanh ((magnitude - 0.90f) * 10.0f), mix)
+                : mix;
+            // BYPASS returns the original signal intact (unity gain, click-free).
+            return dry + (limited - dry) * (1.0f - bypass);
+        };
+        const float outL = finish (dryL, wet);
+        left[i] = outL;
+        peakOutL = juce::jmax (std::abs (outL), peakOutL * meterRelease);
+        float outR = outL;
+        if (stereo) { outR = finish (dryR, wet); right[i] = outR; }
+        peakOutR = juce::jmax (std::abs (outR), peakOutR * meterRelease);
     }
 
     meters.inputL.store  (peakInL,  std::memory_order_relaxed);
