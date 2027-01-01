@@ -474,7 +474,7 @@ void ProjectTapeGhost60AudioProcessor::loadProgramPreset (int programIndex)
 void ProjectTapeGhost60AudioProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
     auto state = apvts.copyState();
-    state.setProperty ("currentProgram", currentProgram, nullptr);
+    state.setProperty ("currentProgram", currentProgram.load(), nullptr);
     std::unique_ptr<juce::XmlElement> xml (state.createXml());
     copyXmlToBinary (*xml, destData);
 }
