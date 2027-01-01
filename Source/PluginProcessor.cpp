@@ -56,7 +56,7 @@ bool ProjectTapeGhost60AudioProcessor::isMidiEffect() const { return false; }
 double ProjectTapeGhost60AudioProcessor::getTailLengthSeconds() const { return 8.0; }
 bool ProjectTapeGhost60AudioProcessor::hasEditor() const { return true; }
 int ProjectTapeGhost60AudioProcessor::getNumPrograms() { return numPrograms; }
-int ProjectTapeGhost60AudioProcessor::getCurrentProgram() { return currentProgram; }
+int ProjectTapeGhost60AudioProcessor::getCurrentProgram() { return currentProgram.load(); }
 void ProjectTapeGhost60AudioProcessor::setCurrentProgram (int index) { loadProgramPreset (index); }
 const juce::String ProjectTapeGhost60AudioProcessor::getProgramName (int index) { return juce::isPositiveAndBelow (index, numPrograms) ? programNames[(size_t) index] : juce::String(); }
 void ProjectTapeGhost60AudioProcessor::changeProgramName (int, const juce::String&) {}
@@ -89,9 +89,10 @@ void ProjectTapeGhost60AudioProcessor::prepareToPlay (double sampleRate, int)
     const char* timeIds[numHeads] = { "HEAD 1 TIME", "HEAD 2 TIME", "HEAD 3 TIME" };
     for (int h = 0; h < numHeads; ++h)
     {
-        fixedHeadSeconds[h] = apvts.getRawParameterValue (timeIds[h])->load() * 0.001f;
+        const float seconds = apvts.getRawParameterValue (timeIds[h])->load() * 0.001f;
+        fixedHeadSeconds[(size_t) h].store (seconds);
         headTime[(size_t) h].reset (currentSampleRate, 0.25);
-        headTime[(size_t) h].setCurrentAndTargetValue (fixedHeadSeconds[h]);
+        headTime[(size_t) h].setCurrentAndTargetValue (seconds);
     }
     // A motor does not change speed instantly.
     tapeSpeed.reset (currentSampleRate, 0.35);
@@ -263,7 +264,7 @@ void ProjectTapeGhost60AudioProcessor::updateSmoothedTargets()
 
 std::array<float, ProjectTapeGhost60AudioProcessor::numHeads> ProjectTapeGhost60AudioProcessor::getHeadPositionsSeconds() const noexcept
 {
-    return { fixedHeadSeconds[0], fixedHeadSeconds[1], fixedHeadSeconds[2] };
+    return { fixedHeadSeconds[0].load(), fixedHeadSeconds[1].load(), fixedHeadSeconds[2].load() };
 }
 
 std::array<bool, ProjectTapeGhost60AudioProcessor::numHeads> ProjectTapeGhost60AudioProcessor::getHeadEnableStates() const noexcept
@@ -295,8 +296,9 @@ void ProjectTapeGhost60AudioProcessor::processBlock (juce::AudioBuffer<float>& b
     for (int h = 0; h < numHeads; ++h)
     {
         const double freeSeconds = apvts.getRawParameterValue (timeIds[h])->load (std::memory_order_relaxed) * 0.001;
-        fixedHeadSeconds[h] = (float) (tempoSync ? juce::jmin (1.2, freeSeconds * 120.0 / hostBpm) : freeSeconds);
-        headTime[(size_t) h].setTargetValue (fixedHeadSeconds[h]);
+        const float seconds = (float) (tempoSync ? juce::jmin (1.2, freeSeconds * 120.0 / hostBpm) : freeSeconds);
+        fixedHeadSeconds[(size_t) h].store (seconds, std::memory_order_relaxed);
+        headTime[(size_t) h].setTargetValue (seconds);
     }
     if (numSamples <= 0 || bufferLength <= 4 || buffer.getNumChannels() < 1)
         return;
