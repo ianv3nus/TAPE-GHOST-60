@@ -88,6 +88,7 @@ bool ProjectTapeGhost60AudioProcessor::isBusesLayoutSupported (const BusesLayout
 void ProjectTapeGhost60AudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlockExpected)
 {
     currentSampleRate = juce::jmax (1.0, sampleRate);
+    dcBlockCoefficient = std::exp (-2.0f * pi * 10.0f / (float) currentSampleRate);
     maxBlockSize = juce::jmax (1, samplesPerBlockExpected);
     bufferLength = (int) std::ceil (currentSampleRate * maxHistoricalSeconds) + maxBlockSize + 8;
     bufferLength = juce::jmax (bufferLength, 4096);
@@ -101,12 +102,15 @@ void ProjectTapeGhost60AudioProcessor::prepareToPlay (double sampleRate, int sam
         auto& ch = channels[chIdx];
         ch.state.buffer.assign ((size_t) bufferLength, 0.0f);
         ch.state.writeIndex = 0;
-        ch.state.dcBias = tiny;
         ch.state.noiseState = (chIdx == 0) ? 0x12345678u : 0x87654321u;
         ch.state.flutterPhase = 0.0f;
         ch.state.wowPhase = 0.0f;
         ch.state.lpfState = 0.0f;
         ch.state.feedbackState = 0.0f;
+        ch.state.recordDcInput = 0.0f;
+        ch.state.recordDcOutput = 0.0f;
+        ch.state.playbackDcInput = 0.0f;
+        ch.state.playbackDcOutput = 0.0f;
         ch.state.envelopeState = 0.0f;
         ch.state.inputGain.reset (currentSampleRate, 0.02);
         ch.state.outputGain.reset (currentSampleRate, 0.02);
@@ -243,6 +247,15 @@ float ProjectTapeGhost60AudioProcessor::softClipValve (float x, float drive) noe
     const float asymmetry = 0.012f * d;
     const float reference = juce::jmax (0.001f, std::tanh (amount + asymmetry));
     return std::tanh (amount * x + asymmetry * x * x) / reference;
+}
+
+float ProjectTapeGhost60AudioProcessor::blockDc (float x, float& previousInput, float& previousOutput,
+                                                  float coefficient) noexcept
+{
+    const float y = x - previousInput + coefficient * previousOutput;
+    previousInput = x;
+    previousOutput = y;
+    return y;
 }
 
 float ProjectTapeGhost60AudioProcessor::saturateTape (float x, float drive, float compression) noexcept
@@ -474,6 +487,7 @@ void ProjectTapeGhost60AudioProcessor::processBlock (juce::AudioBuffer<float>& b
             float record = x + regeneration;
             record = saturateTape (record, 0.45f + 1.4f * sustain, 0.15f + 1.4f * age + 0.4f * dynComp);
             record = softClipValve (record + valveBias, (0.7f + 1.5f * age) * valveDrive) - valveBias;
+            record = blockDc (record, s.recordDcInput, s.recordDcOutput, dcBlockCoefficient);
 
             const int writeIndex = s.writeIndex;
             s.buffer[(size_t) writeIndex] = record + tiny;
@@ -494,6 +508,7 @@ void ProjectTapeGhost60AudioProcessor::processBlock (juce::AudioBuffer<float>& b
             float wet = headsDeEmph + noise;
             wet = dsp.outputTone.process (wet);
             wet = softClipValve (wet, 0.15f + 0.8f * age);
+            wet = blockDc (wet, s.playbackDcInput, s.playbackDcOutput, dcBlockCoefficient);
 
             // ECHO controls the processed return; OUTPUT acts after the dry/wet sum.
             // A gentle analogue-style output knee prevents uncontrolled over-range

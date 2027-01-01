@@ -25,7 +25,7 @@ Installation
 
 Engine (Mk I oriented)
 - Linked stereo tape paths with separate left/right record buffers and subtle cross-channel feedback.
-- Valve stages with unity small-signal gain and AC coupling (no DC build-up).
+- Valve stages with unity small-signal gain and 10 Hz AC coupling to prevent DC build-up.
 - Band-limited replay inside the feedback loop, so each repeat gets darker.
 - Enabled playback heads combine in parallel; their sum is normalized by the number of enabled heads to avoid sudden level jumps.
 - Treble saturates first (record pre-emphasis and exact inverse), low head bump, loop-joint dip.

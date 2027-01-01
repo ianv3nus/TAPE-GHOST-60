@@ -68,12 +68,15 @@ private:
     {
         std::vector<float> buffer;
         int writeIndex = 0;
-        float dcBias = 0.0f;
         uint32_t noiseState = 0x12345678u;
         float flutterPhase = 0.0f;
         float wowPhase = 0.0f;
         float lpfState = 0.0f;
         float feedbackState = 0.0f;
+        float recordDcInput = 0.0f;
+        float recordDcOutput = 0.0f;
+        float playbackDcInput = 0.0f;
+        float playbackDcOutput = 0.0f;
         std::array<juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear>, numHeads> headTime;
         float envelopeState = 0.0f;
         juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> inputGain;
@@ -109,6 +112,7 @@ private:
     void updateSmoothedTargets();
     static float softClipValve (float x, float drive) noexcept;
     static float saturateTape (float x, float drive, float compression) noexcept;
+    static float blockDc (float x, float& previousInput, float& previousOutput, float coefficient) noexcept;
     static float hermite4 (float ym1, float y0, float y1, float y2, float frac) noexcept;
     float readDelay (const TapeChannelState& s, double delaySamples) const noexcept;
     float generateNoise (TapeChannelState& s) noexcept;
@@ -117,6 +121,7 @@ private:
     void loadProgramPreset (int programIndex);
 
     double currentSampleRate = 44100.0;
+    float dcBlockCoefficient = 0.0f;
     int maxBlockSize = 512;
     int bufferLength = 0;
     std::array<ChannelDSP, 2> channels;

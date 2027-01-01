@@ -288,6 +288,50 @@ namespace
         }
     }
 
+    void testSaturationDoesNotBuildDcOffset()
+    {
+        constexpr double sampleRate = 48000.0;
+        constexpr int blockSize = 256;
+        ProjectTapeGhost60AudioProcessor proc;
+        proc.prepareToPlay (sampleRate, blockSize);
+
+        setParamPlain (proc, "INPUT", 18.0f);
+        setParamPlain (proc, "ECHO", 100.0f);
+        setParamPlain (proc, "SUSTAIN", 70.0f);
+        setParamPlain (proc, "HEAD 1", 1.0f);
+        setParamPlain (proc, "HEAD 2", 0.0f);
+        setParamPlain (proc, "HEAD 3", 0.0f);
+        setParamPlain (proc, "TAPE AGE", 100.0f);
+        setParamPlain (proc, "WOW", 0.0f);
+        setParamPlain (proc, "FLUTTER", 0.0f);
+        setParamPlain (proc, "OUTPUT", 0.0f);
+        setParamPlain (proc, "BYPASS", 0.0f);
+
+        juce::AudioBuffer<float> buffer (2, blockSize);
+        juce::MidiBuffer midi;
+        double phase = 0.0;
+        double sum = 0.0;
+        size_t count = 0;
+
+        for (int block = 0; block < 400; ++block)
+        {
+            fillSine (buffer, sampleRate, 220.0, 0.7f, phase);
+            proc.processBlock (buffer, midi);
+            if (block < 300)
+                continue;
+            for (int channel = 0; channel < buffer.getNumChannels(); ++channel)
+                for (int sample = 0; sample < blockSize; ++sample)
+                {
+                    sum += buffer.getSample (channel, sample);
+                    ++count;
+                }
+        }
+
+        const double mean = count > 0 ? sum / static_cast<double> (count) : 1.0;
+        expect (std::abs (mean) < 0.005,
+                "Nonlinear record/playback stages built up a DC offset (mean=" + juce::String (mean) + ")");
+    }
+
     void testPresetPersistence()
     {
         ProjectTapeGhost60AudioProcessor src;
@@ -438,6 +482,7 @@ int main()
     testAutomationSweep (44100.0);
     testAutomationSweep (48000.0);
     testUnityBypassAndTailContinuity();
+    testSaturationDoesNotBuildDcOffset();
     testPresetPersistence();
     testEmphasisBalance();
     testMeterBallisticsAndNoise();
