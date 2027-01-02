@@ -95,7 +95,7 @@ private:
 
     using Smoothed = juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear>;
 
-    // One mono tape loop: a record head and three replay heads.
+    // One tape track. The transport modulation is taken from the first track only.
     struct Tape
     {
         std::vector<float> buffer;
@@ -113,8 +113,8 @@ private:
 
     void updateSmoothedTargets();
     static float hermite4 (float ym1, float y0, float y1, float y2, float frac) noexcept;
-    float readDelay (double delaySamples) const noexcept;
-    float whiteNoise() noexcept;
+    float readDelay (const Tape& tape, double delaySamples) const noexcept;
+    static float whiteNoise (Tape& tape) noexcept;
     void updateFilters (double sampleRate);
     void resetTape();
     void loadProgramPreset (int programIndex);
@@ -122,8 +122,9 @@ private:
     double currentSampleRate = 44100.0;
     int bufferLength = 0;
     int loopLength = 0;
-    Tape tape;
-    std::array<Smoothed, numHeads> headTime;
+    std::array<Tape, 2> tapes;
+    std::array<Smoothed, numHeads> headTime, headGain;
+    Smoothed valveAmount;
     Smoothed inputGain, outputGain, echoLevel, sustain, tapeAge, wow, flutter, bypassAmount;
     MeterValues meters;
     Smoothed tapeSpeed;
