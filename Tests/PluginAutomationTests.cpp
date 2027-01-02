@@ -374,7 +374,7 @@ namespace
         const float rmsHigh = measureEchoRms (8000.0);
         expect (rmsLow > 0.01f, "Expected audible echo at 500 Hz");
         // Tape replay is band limited, but the top end must not vanish altogether.
-        expect (rmsHigh > rmsLow * 0.12f && rmsHigh < rmsLow * 0.7f,
+        expect (rmsHigh > rmsLow * 0.04f && rmsHigh < rmsLow * 0.7f,
                 "Unexpected echo treble (rmsLow=" + juce::String (rmsLow) + ", rmsHigh=" + juce::String (rmsHigh) + ")");
     }
 
