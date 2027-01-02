@@ -58,22 +58,14 @@ private:
     ProjectTapeGhost60AudioProcessor& processor;
     VintageLookAndFeel lookAndFeel;
 
-    juce::Label title;
-    juce::Label subtitle;
-    juce::GroupComponent ioGroup { "IO", "Input / Output" };
-    juce::GroupComponent echoGroup { "Echo", "Echo / Feedback" };
-    juce::GroupComponent headsGroup { "Heads", "Playback Heads" };
-    juce::GroupComponent tapeGroup { "Tape", "Tape Character" };
-
     juce::Slider inputGain, echoLevel, sustain, tapeAge, wow, flutter, outputGain, head1Time, head2Time, head3Time, tapeSpeed;
     juce::Label inputLabel, echoLabel, sustainLabel, tapeAgeLabel, wowLabel, flutterLabel, outputLabel, head1TimeLabel, head2TimeLabel, head3TimeLabel, tapeSpeedLabel;
     juce::ToggleButton bypass, valve6BR8, tempoSync, historic;
-    // One stepped knob, as on the rotary-switch units. It drives HEAD 1, 2 and 3.
-    juce::Slider headSelector;
+    // One key per playback head; any combination can be held down.
+    std::array<juce::ToggleButton, 3> headKeys;
+    std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment>, 3> headKeyAttachments;
     std::array<juce::Slider, 3> headPans;
     std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>, 3> headPanAttachments;
-    void applyHeadSelection();
-    void showHeadSelection();
     juce::Slider::SliderStyle knobStyle = juce::Slider::RotaryVerticalDrag;
 
     MeterComponent meters;

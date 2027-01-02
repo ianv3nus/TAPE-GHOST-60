@@ -22,15 +22,15 @@ void ProjectTapeGhost60AudioProcessorEditor::VintageLookAndFeel::drawRotarySlide
     // Heavy, dark bakelite skirt with a machined brass retaining ring.
     g.setColour (juce::Colour (0x66000000));
     g.fillEllipse (bounds.translated (0.0f, 3.0f));
-    g.setGradientFill (juce::ColourGradient (juce::Colour (0xffd8c49a), centre.x, bounds.getY(),
-                                             juce::Colour (0xff57452e), centre.x, bounds.getBottom(), false));
+    g.setGradientFill (juce::ColourGradient (juce::Colour (0xfffff8e6), centre.x, bounds.getY(),
+                                             juce::Colour (0xffb9b098), centre.x, bounds.getBottom(), false));
     g.fillEllipse (bounds);
     g.setColour (juce::Colour (0xff3b2c1d));
     g.drawEllipse (bounds, 2.2f);
 
     auto face = bounds.reduced (radius * 0.16f);
-    g.setGradientFill (juce::ColourGradient (juce::Colour (0xff5a5145), face.getX(), face.getY(),
-                                             juce::Colour (0xff11100e), face.getRight(), face.getBottom(), true));
+    g.setGradientFill (juce::ColourGradient (juce::Colour (0xfff6efdc), face.getX(), face.getY(),
+                                             juce::Colour (0xffcdc3a8), face.getRight(), face.getBottom(), true));
     g.fillEllipse (face);
     g.setColour (juce::Colour (0xff8e7955));
     g.drawEllipse (face, 1.0f);
@@ -49,7 +49,7 @@ void ProjectTapeGhost60AudioProcessorEditor::VintageLookAndFeel::drawRotarySlide
 
     juce::Path pointer;
     pointer.addRoundedRectangle (-2.0f, -radius * 0.70f, 4.0f, radius * 0.43f, 1.5f);
-    g.setColour (juce::Colour (0xfff4e6c7));
+    g.setColour (juce::Colour (0xff17313c));
     g.fillPath (pointer, juce::AffineTransform::rotation (angle).translated (centre.x, centre.y));
     g.setColour (juce::Colour (0xffc6a66a));
     g.fillEllipse (centre.x - 3.0f, centre.y - 3.0f, 6.0f, 6.0f);
@@ -59,6 +59,20 @@ void ProjectTapeGhost60AudioProcessorEditor::VintageLookAndFeel::drawToggleButto
 {
     auto area = button.getLocalBounds().toFloat().reduced (3.0f);
     const bool active = button.getToggleState();
+    if (button.getComponentID() == "key")
+    {
+        auto key = area.withTrimmedTop (active ? 5.0f : 0.0f).withTrimmedBottom (active ? 0.0f : 5.0f);
+        g.setColour (juce::Colour (0x88000000));
+        g.fillRoundedRectangle (area, 4.0f);
+        g.setColour (juce::Colour (active ? 0xffd9cfb4 : 0xfff3ecd8).brighter (highlighted ? 0.1f : 0.0f));
+        g.fillRoundedRectangle (key, 4.0f);
+        g.setColour (juce::Colour (active ? 0xffc2402c : 0xff8a8170));
+        g.fillEllipse (key.getCentreX() - 4.0f, key.getY() + 7.0f, 8.0f, 8.0f);
+        g.setColour (juce::Colour (0xff17313c));
+        g.setFont (juce::Font (juce::FontOptions (13.0f).withStyle ("Bold")));
+        g.drawText (button.getButtonText(), key.withTrimmedTop (18.0f).toNearestInt(), juce::Justification::centred);
+        return;
+    }
     const auto face = active ? juce::Colour (0xff8e2d20) : juce::Colour (0xff28231c);
     g.setColour (juce::Colour (0x77000000));
     g.fillRoundedRectangle (area.translated (0.0f, 2.0f), 4.0f);
@@ -127,45 +141,51 @@ void ProjectTapeGhost60AudioProcessorEditor::TransportComponent::setTransport (f
 
 void ProjectTapeGhost60AudioProcessorEditor::TransportComponent::paint (juce::Graphics& g)
 {
-    g.fillAll (juce::Colour (0xff17130f));
-    auto r = getLocalBounds().toFloat().reduced (5.0f);
-    g.setGradientFill (juce::ColourGradient (juce::Colour (0xff393027), r.getX(), r.getY(),
-                                             juce::Colour (0xff15120e), r.getX(), r.getBottom(), false));
-    g.fillRoundedRectangle (r, 5.0f);
-    g.setColour (juce::Colour (0xffa88952));
-    g.drawRoundedRectangle (r, 5.0f, 1.2f);
+    // Drawn on a 920 x 130 grid: tension arm on the left, guide roller on the right.
+    g.addTransform (juce::AffineTransform::scale ((float) getWidth() / 920.0f, (float) getHeight() / 130.0f));
 
-    const float cy = r.getCentreY();
-    const float leftReelX = r.getX() + r.getWidth() * 0.13f;
-    const float rightReelX = r.getRight() - r.getWidth() * 0.13f;
-    const float reelRadius = juce::jmin (r.getHeight() * 0.34f, 18.0f);
-    for (float rx : { leftReelX, rightReelX })
+    g.setColour (juce::Colour (0xff6f9fae));
+    g.fillRoundedRectangle (52.0f, 16.0f, 32.0f, 110.0f, 16.0f);
+
+    juce::Path loop;
+    loop.startNewSubPath (68.0f, 16.0f);
+    loop.lineTo (850.0f, 30.0f);
+    loop.lineTo (850.0f, 58.0f);
+    loop.lineTo (680.0f, 86.0f);
+    loop.lineTo (230.0f, 86.0f);
+    loop.lineTo (68.0f, 112.0f);
+    loop.closeSubPath();
+    g.setColour (juce::Colour (0xff6b4630));
+    g.strokePath (loop, juce::PathStrokeType (4.0f, juce::PathStrokeType::curved));
+
+    // Rollers turn with the tape, so they follow the transport speed.
+    const juce::Point<float> rollers[] = { { 68.0f, 30.0f }, { 68.0f, 106.0f }, { 844.0f, 44.0f } };
+    for (const auto& p : rollers)
     {
-        g.setColour (juce::Colour (0xff9a835d));
-        g.drawEllipse (rx - reelRadius, cy - reelRadius, reelRadius * 2.0f, reelRadius * 2.0f, 1.3f);
-        g.setColour (juce::Colour (0xffc9b994));
-        g.drawEllipse (rx - 3.0f, cy - 3.0f, 6.0f, 6.0f, 1.0f);
+        g.setColour (juce::Colour (0xffc9ced0));
+        g.fillEllipse (p.x - 15.0f, p.y - 15.0f, 30.0f, 30.0f);
+        const float angle = phase * juce::MathConstants<float>::twoPi * 12.0f;
+        g.setColour (juce::Colour (0xff3a4448));
+        g.drawLine (p.x, p.y, p.x + std::cos (angle) * 13.0f, p.y + std::sin (angle) * 13.0f, 3.0f);
     }
 
-    const float tapeLeft = leftReelX + reelRadius;
-    const float tapeRight = rightReelX - reelRadius;
-    g.setColour (juce::Colour (0xffc7a96d));
-    g.drawLine (tapeLeft, cy - 4.0f, tapeRight, cy - 4.0f, 2.0f);
-    g.drawLine (tapeLeft, cy + 4.0f, tapeRight, cy + 4.0f, 2.0f);
-
-    for (int i = 0; i < 3; ++i)
+    const char* const names[] = { "Record", "1", "2", "3" };
+    for (int i = 0; i < 4; ++i)
     {
-        const float hx = tapeLeft + 12.0f + (tapeRight - tapeLeft - 24.0f) * (float) i / 2.0f;
-        g.setColour (headEnabled[(size_t) i] ? juce::Colour (0xffb43a27) : juce::Colour (0xff6a5940));
-        g.fillRoundedRectangle (hx - 4.0f, cy - 16.0f, 8.0f, 32.0f, 2.0f);
-        g.setColour (juce::Colour (0xffe7d7b5));
-        g.setFont (juce::Font (juce::FontOptions (9.0f).withStyle ("Bold")));
-        g.drawText (juce::String (i + 1), hx - 6.0f, cy + 17.0f, 12.0f, 10.0f, juce::Justification::centred);
+        const float x = 230.0f + 150.0f * (float) i;
+        const bool on = i == 0 || headEnabled[(size_t) (i - 1)];
+        g.setColour (juce::Colour (0xffaeb6b9));
+        g.fillRoundedRectangle (x - 22.0f, 72.0f, 44.0f, 36.0f, 5.0f);
+        g.setColour (juce::Colour (on ? 0xffe0553d : 0xff4d5a60));
+        g.fillEllipse (x - 5.0f, 95.0f, 10.0f, 10.0f);
+        g.setColour (juce::Colour (0xfff3ecd8));
+        g.setFont (juce::Font (juce::FontOptions (12.0f)));
+        g.drawText (names[i], juce::Rectangle<float> (x - 35.0f, 111.0f, 70.0f, 16.0f).toNearestInt(), juce::Justification::centred);
     }
 
-    const float playX = tapeLeft + phase * (tapeRight - tapeLeft);
-    g.setColour (juce::Colour (0xffffd58a));
-    g.fillEllipse (playX - 3.0f, cy - 3.0f, 6.0f, 6.0f);
+    const auto splice = loop.getPointAlongPath (phase * loop.getLength());
+    g.setColour (juce::Colour (0xffffe9a8));
+    g.fillEllipse (splice.x - 5.0f, splice.y - 5.0f, 10.0f, 10.0f);
 }
 
 ProjectTapeGhost60AudioProcessorEditor::ProjectTapeGhost60AudioProcessorEditor (ProjectTapeGhost60AudioProcessor& p)
@@ -176,45 +196,22 @@ ProjectTapeGhost60AudioProcessorEditor::ProjectTapeGhost60AudioProcessorEditor (
     setResizeLimits (820, 560, 1400, 1000);
     setSize (1000, 680);
 
-    title.setText ("TAPE GHOST 60", juce::dontSendNotification);
-    title.setJustificationType (juce::Justification::centred);
-    title.setColour (juce::Label::textColourId, juce::Colour (0xfff5ead0));
-    title.setFont (juce::Font (juce::FontOptions (24.0f)));
-    addAndMakeVisible (title);
-
-    subtitle.setText ("VALVE TAPE ECHO  •  THREE PLAYBACK HEADS", juce::dontSendNotification);
-    subtitle.setJustificationType (juce::Justification::centred);
-    subtitle.setColour (juce::Label::textColourId, juce::Colour (0xff8d6428));
-    addAndMakeVisible (subtitle);
-
-    auto setupGroup = [this] (juce::GroupComponent& group)
-    {
-        group.setColour (juce::GroupComponent::outlineColourId, juce::Colour (0xff947444));
-        group.setColour (juce::GroupComponent::textColourId, juce::Colour (0xff3a2918));
-        addAndMakeVisible (group);
-    };
-
-    setupGroup (ioGroup);
-    setupGroup (echoGroup);
-    setupGroup (headsGroup);
-    setupGroup (tapeGroup);
-
     auto setupSlider = [this] (juce::Slider& s, const juce::String& text)
     {
         addAndMakeVisible (s);
         s.setSliderStyle (knobStyle);
         s.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 80, 20);
         s.setName (text);
-        s.setColour (juce::Slider::textBoxTextColourId, juce::Colours::black);
-        s.setColour (juce::Slider::textBoxBackgroundColourId, juce::Colour (0xffb58a3b));
-        s.setColour (juce::Slider::textBoxOutlineColourId, juce::Colour (0xff463522));
+        s.setColour (juce::Slider::textBoxTextColourId, juce::Colour (0xfff3ecd8));
+        s.setColour (juce::Slider::textBoxBackgroundColourId, juce::Colours::transparentBlack);
+        s.setColour (juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
     };
 
     auto setupLabel = [this] (juce::Label& l, const juce::String& text)
     {
         l.setText (text, juce::dontSendNotification);
         l.setJustificationType (juce::Justification::centred);
-        l.setColour (juce::Label::textColourId, juce::Colour (0xff382718));
+        l.setColour (juce::Label::textColourId, juce::Colour (0xfff3ecd8));
         l.setFont (juce::Font (juce::FontOptions (11.5f)));
         addAndMakeVisible (l);
     };
@@ -224,17 +221,15 @@ ProjectTapeGhost60AudioProcessorEditor::ProjectTapeGhost60AudioProcessorEditor (
     for (auto* s : { &head1Time, &head2Time, &head3Time }) { s->setRange (25.0, 1200.0, 0.1); s->setNumDecimalPlacesToDisplay (1); s->setTextValueSuffix (" ms"); }
     setupLabel (inputLabel, "INPUT"); setupLabel (outputLabel, "OUTPUT"); setupLabel (echoLabel, "ECHO"); setupLabel (sustainLabel, "SUSTAIN"); setupLabel (tapeAgeLabel, "TAPE AGE"); setupLabel (wowLabel, "WOW"); setupLabel (flutterLabel, "FLUTTER"); setupLabel (head1TimeLabel, "HEAD 1 TIME"); setupLabel (head2TimeLabel, "HEAD 2 TIME"); setupLabel (head3TimeLabel, "HEAD 3 TIME"); setupLabel (tapeSpeedLabel, "TAPE SPEED");
     addAndMakeVisible (bypass);
-    setupSlider (headSelector, "HEADS");
-    headSelector.textFromValueFunction = [] (double v)
+    for (int i = 0; i < 3; ++i)
     {
-        static const char* names[] = { "1", "2", "3", "1+2", "1+3", "2+3", "1+2+3" };
-        return juce::String (names[juce::jlimit (0, 6, juce::roundToInt (v))]);
-    };
-    headSelector.setRange (0.0, 6.0, 1.0);
-    headSelector.setRotaryParameters (juce::MathConstants<float>::pi * 1.25f, juce::MathConstants<float>::pi * 2.75f, true);
-    showHeadSelection();
-    headSelector.updateText();
-    headSelector.onValueChange = [this] { applyHeadSelection(); };
+        auto& key = headKeys[(size_t) i];
+        key.setComponentID ("key");
+        key.setButtonText ("Head " + juce::String (i + 1));
+        addAndMakeVisible (key);
+        headKeyAttachments[(size_t) i] = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (
+            processor.apvts, "HEAD " + juce::String (i + 1), key);
+    }
     bypass.setButtonText ("BYPASS");
     valve6BR8.setButtonText ("VALVE: ECC83 / 12AX7");
     addAndMakeVisible (valve6BR8);
@@ -283,162 +278,83 @@ ProjectTapeGhost60AudioProcessorEditor::~ProjectTapeGhost60AudioProcessorEditor(
 
 void ProjectTapeGhost60AudioProcessorEditor::paint (juce::Graphics& g)
 {
-    auto bounds = getLocalBounds().toFloat();
-    g.fillAll (juce::Colour (0xff17120e));
+    // Drawn on a 1000 x 680 grid and stretched to the window.
+    g.addTransform (juce::AffineTransform::scale ((float) getWidth() / 1000.0f, (float) getHeight() / 680.0f));
+    g.fillAll (juce::Colour (0xffb9bdb6));
 
-    // Dark, worn cabinet with subtle horizontal wood-grain lines.
-    auto cabinet = bounds.reduced (3.0f);
-    g.setGradientFill (juce::ColourGradient (juce::Colour (0xff51402d), cabinet.getX(), cabinet.getY(),
-                                             juce::Colour (0xff211912), cabinet.getRight(), cabinet.getBottom(), false));
-    g.fillRoundedRectangle (cabinet, 12.0f);
-    g.setColour (juce::Colour (0xff100c08));
-    for (int i = 0; i < 22; ++i)
+    // Speckled cloth covering of the carrying case.
+    juce::Random random (60);
+    for (int i = 0; i < 5000; ++i)
     {
-        const float yy = cabinet.getY() + 8.0f + (float) i * (cabinet.getHeight() - 16.0f) / 22.0f;
-        g.drawLine (cabinet.getX() + 5.0f, yy, cabinet.getRight() - 5.0f, yy + std::sin ((float) i * 0.7f) * 1.5f, 0.45f);
-    }
-    g.setColour (juce::Colour (0xff9b7844));
-    g.drawRoundedRectangle (cabinet, 12.0f, 2.0f);
-
-    auto face = cabinet.reduced (11.0f);
-    g.setGradientFill (juce::ColourGradient (juce::Colour (0xffd0b77f), face.getX(), face.getY(),
-                                             juce::Colour (0xff8f6e3d), face.getRight(), face.getBottom(), false));
-    g.fillRoundedRectangle (face, 7.0f);
-    g.setColour (juce::Colour (0xffead9ad));
-    g.drawRoundedRectangle (face.reduced (2.0f), 6.0f, 1.3f);
-
-    // Four aged brass fasteners.
-    for (auto point : { juce::Point<float> (face.getX() + 9.0f, face.getY() + 9.0f),
-                        juce::Point<float> (face.getRight() - 9.0f, face.getY() + 9.0f),
-                        juce::Point<float> (face.getX() + 9.0f, face.getBottom() - 9.0f),
-                        juce::Point<float> (face.getRight() - 9.0f, face.getBottom() - 9.0f) })
-    {
-        g.setColour (juce::Colour (0xff59452b));
-        g.fillEllipse (point.x - 3.5f, point.y - 3.5f, 7.0f, 7.0f);
-        g.setColour (juce::Colour (0xffe4cf9e));
-        g.drawLine (point.x - 2.0f, point.y + 1.0f, point.x + 2.0f, point.y - 1.0f, 1.0f);
+        g.setColour (juce::Colour (random.nextBool() ? 0xff8d928c : 0xffdcded6));
+        g.fillRect (random.nextInt (1000), random.nextInt (680), 2, 2);
     }
 
-    auto badge = juce::Rectangle<float> (face.getCentreX() - 116.0f, face.getY() + 5.0f, 232.0f, 24.0f);
-    g.setColour (juce::Colour (0xff241b13));
-    g.fillRoundedRectangle (badge, 3.0f);
-    g.setColour (juce::Colour (0xffe4cf9e));
-    g.drawRoundedRectangle (badge, 3.0f, 1.0f);
+    g.setColour (juce::Colour (0xff6f9fae));
+    g.fillRoundedRectangle (20.0f, 14.0f, 960.0f, 86.0f, 8.0f);
+    g.setColour (juce::Colour (0xff1d5266));
+    g.fillRoundedRectangle (20.0f, 108.0f, 960.0f, 426.0f, 8.0f);
+    g.fillRoundedRectangle (20.0f, 544.0f, 960.0f, 124.0f, 8.0f);
+    g.setColour (juce::Colour (0xffc9ced0));
+    g.drawRoundedRectangle (28.0f, 116.0f, 944.0f, 410.0f, 5.0f, 1.5f);
+    for (float x : { 250.0f, 750.0f })
+        g.fillRoundedRectangle (x - 22.0f, 97.0f, 44.0f, 15.0f, 3.0f);
+
+    g.setColour (juce::Colour (0xfff8f3e2));
+    g.setFont (juce::Font (juce::FontOptions (38.0f).withStyle ("Bold Italic")));
+    g.drawText ("Tape Ghost 60", 44, 24, 420, 44, juce::Justification::centredLeft);
+    g.setFont (juce::Font (juce::FontOptions (14.0f)));
+    g.drawText ("Valve tape echo with three playback heads", 46, 68, 420, 20, juce::Justification::centredLeft);
 }
 
 void ProjectTapeGhost60AudioProcessorEditor::resized()
 {
-    auto area = getLocalBounds().reduced (16);
-    auto top = area.removeFromTop (64);
-    title.setBounds (top.removeFromTop (34));
-    subtitle.setBounds (top.removeFromTop (22));
-
-    meters.setBounds (area.removeFromTop (68));
-    area.removeFromTop (6);
-    transport.setBounds (area.removeFromTop (56));
-    area.removeFromTop (8);
-
-    constexpr int rowGap = 10;
-    const int row1Height = juce::jmax (120, ((area.getHeight() - rowGap) * 55) / 100);
-    auto row1 = area.removeFromTop (row1Height);
-    area.removeFromTop (rowGap);
-    auto row2 = area;
-
-    const int thirdWidth = row1.getWidth() / 3;
-    ioGroup.setBounds (row1.removeFromLeft (thirdWidth).reduced (4, 0));
-    echoGroup.setBounds (row1.removeFromLeft (thirdWidth).reduced (4, 0));
-    headsGroup.setBounds (row1.reduced (4, 0));
-
-    tapeGroup.setBounds (row2.reduced (4, 0));
-
-    auto placeKnobWithLabel = [] (juce::Rectangle<int> cell, juce::Label& label, juce::Slider& slider)
+    const float sx = (float) getWidth() / 1000.0f, sy = (float) getHeight() / 680.0f;
+    const auto place = [sx, sy] (juce::Component& comp, int x, int y, int w, int h)
     {
-        auto c = cell.reduced (4, 0);
-        label.setBounds (c.removeFromTop (16));
-        slider.setBounds (c);
+        comp.setBounds (juce::Rectangle<float> ((float) x * sx, (float) y * sy, (float) w * sx, (float) h * sy).toNearestInt());
+    };
+    const auto knob = [&place] (juce::Label& label, juce::Slider& slider, int x, int y)
+    {
+        place (label, x, y, 105, 18);
+        place (slider, x, y + 18, 105, 92);
     };
 
-    auto ioContent = ioGroup.getBounds().reduced (14, 22);
-    auto bypassArea = ioContent.removeFromBottom (juce::jmin (34, ioContent.getHeight() / 4));
-    ioContent.removeFromBottom (4);
-    placeKnobWithLabel (ioContent.removeFromLeft (ioContent.getWidth() / 2), inputLabel, inputGain);
-    placeKnobWithLabel (ioContent, outputLabel, outputGain);
-    auto valveSwitchArea = bypassArea.removeFromRight (juce::jmin (190, bypassArea.getWidth() * 2 / 3));
-    bypass.setBounds (bypassArea.withSizeKeepingCentre (juce::jmin (82, bypassArea.getWidth()), juce::jmin (28, bypassArea.getHeight())));
-    valve6BR8.setBounds (valveSwitchArea.withSizeKeepingCentre (valveSwitchArea.getWidth(), juce::jmin (28, valveSwitchArea.getHeight())));
+    place (meters, 520, 22, 440, 70);
+    place (transport, 40, 118, 920, 130);
 
-    auto echoContent = echoGroup.getBounds().reduced (14, 22);
-    placeKnobWithLabel (echoContent.removeFromLeft (echoContent.getWidth() / 2), echoLabel, echoLevel);
-    placeKnobWithLabel (echoContent, sustainLabel, sustain);
+    // Four main knobs, one under each head.
+    knob (inputLabel, inputGain, 218, 254);
+    knob (echoLabel, echoLevel, 368, 254);
+    knob (sustainLabel, sustain, 518, 254);
+    knob (outputLabel, outputGain, 668, 254);
 
-    auto headsContent = headsGroup.getBounds().reduced (20, 26);
-    auto syncArea = headsContent.removeFromBottom (28);
-    historic.setBounds (syncArea.removeFromLeft (syncArea.getWidth() * 2 / 5).reduced (2, 1));
-    tempoSync.setBounds (syncArea.reduced (2, 1));
-    headsContent.removeFromBottom (5);
-    headSelector.setBounds (headsContent.removeFromTop (headsContent.getHeight() * 45 / 100));
-    headsContent.removeFromTop (4);
-    const int headCol = headsContent.getWidth() / 3;
-    auto headCell1 = headsContent.removeFromLeft (headCol).reduced (3, 0);
-    auto headCell2 = headsContent.removeFromLeft (headCol).reduced (3, 0);
-    auto headCell3 = headsContent.reduced (3, 0);
-    auto placeHead = [&] (juce::Rectangle<int> cell, juce::Label& label, juce::Slider& slider)
-    {
-        placeKnobWithLabel (cell, label, slider);
-    };
-    headPans[0].setBounds (headCell1.removeFromBottom (18));
-    headPans[1].setBounds (headCell2.removeFromBottom (18));
-    headPans[2].setBounds (headCell3.removeFromBottom (18));
-    placeHead (headCell1, head1TimeLabel, head1Time);
-    placeHead (headCell2, head2TimeLabel, head2Time);
-    placeHead (headCell3, head3TimeLabel, head3Time);
-
-    auto tapeContent = tapeGroup.getBounds().reduced (18, 22);
-    const int tapeColWidth = tapeContent.getWidth() / 4;
-    placeKnobWithLabel (tapeContent.removeFromLeft (tapeColWidth).reduced (4, 0), tapeAgeLabel, tapeAge);
-    placeKnobWithLabel (tapeContent.removeFromLeft (tapeColWidth).reduced (4, 0), wowLabel, wow);
-    placeKnobWithLabel (tapeContent.removeFromLeft (tapeColWidth).reduced (4, 0), flutterLabel, flutter);
-    placeKnobWithLabel (tapeContent.reduced (4, 0), tapeSpeedLabel, tapeSpeed);
-}
-
-namespace
-{
-    // Bit 0 = head 1, bit 1 = head 2, bit 2 = head 3, in knob order.
-    constexpr int headMasks[] = { 1, 2, 4, 3, 5, 6, 7 };
-    const char* const headIds[] = { "HEAD 1", "HEAD 2", "HEAD 3" };
-}
-
-void ProjectTapeGhost60AudioProcessorEditor::applyHeadSelection()
-{
-    const int mask = headMasks[juce::jlimit (0, 6, juce::roundToInt (headSelector.getValue()))];
+    // Piano keys in the middle, switches at both sides.
     for (int h = 0; h < 3; ++h)
-        if (auto* p = processor.apvts.getParameter (headIds[h]))
-        {
-            const float v = (mask & (1 << h)) != 0 ? 1.0f : 0.0f;
-            if ((p->getValue() > 0.5f) != (v > 0.5f))
-            {
-                p->beginChangeGesture();
-                p->setValueNotifyingHost (v);
-                p->endChangeGesture();
-            }
-        }
-}
+        place (headKeys[(size_t) h], 298 + h * 136, 408, 132, 104);
+    place (bypass, 50, 300, 140, 44);
+    place (valve6BR8, 44, 430, 220, 44);
+    place (historic, 800, 300, 150, 44);
+    place (tempoSync, 750, 430, 210, 44);
 
-// Keeps the knob in step with presets, automation and saved sessions.
-void ProjectTapeGhost60AudioProcessorEditor::showHeadSelection()
-{
-    if (headSelector.isMouseButtonDown())
-        return;
-    const auto on = processor.getHeadEnableStates();
-    const int mask = (on[0] ? 1 : 0) | (on[1] ? 2 : 0) | (on[2] ? 4 : 0);
-    for (int i = 0; i < 7; ++i)
-        if (headMasks[i] == mask)
-            headSelector.setValue (i, juce::dontSendNotification);
+    // Front flap: controls the original unit did not have.
+    juce::Label* timeLabels[] = { &head1TimeLabel, &head2TimeLabel, &head3TimeLabel };
+    juce::Slider* times[] = { &head1Time, &head2Time, &head3Time };
+    for (int h = 0; h < 3; ++h)
+    {
+        const int x = 36 + h * 128;
+        place (*timeLabels[h], x, 548, 120, 16);
+        place (*times[h], x, 564, 120, 76);
+        place (headPans[(size_t) h], x + 10, 642, 100, 22);
+    }
+    knob (tapeAgeLabel, tapeAge, 430, 550);
+    knob (wowLabel, wow, 560, 550);
+    knob (flutterLabel, flutter, 690, 550);
+    knob (tapeSpeedLabel, tapeSpeed, 820, 550);
 }
 
 void ProjectTapeGhost60AudioProcessorEditor::timerCallback()
 {
-    showHeadSelection();
     const bool free = ! historic.getToggleState();
     for (auto* control : std::initializer_list<juce::Component*> { &head1Time, &head2Time, &head3Time, &tapeSpeed, &tempoSync })
         control->setEnabled (free);
