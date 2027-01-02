@@ -99,6 +99,21 @@ namespace
         expect (left > 0.05 && right < left * 0.25, "A head panned left should sit on the left");
     }
 
+    void testMonoInStereoOut()
+    {
+        ProjectTapeGhost60AudioProcessor proc;
+        expect (proc.getTotalNumInputChannels() == 1 && proc.getTotalNumOutputChannels() == 2,
+                "Default layout should be mono in, stereo out");
+        proc.prepareToPlay (48000.0, 512);
+        juce::AudioBuffer<float> buffer (2, 512);
+        juce::MidiBuffer midi;
+        buffer.clear();
+        for (int i = 0; i < 512; ++i)
+            buffer.setSample (1, i, 0.8f); // stale data on the output-only channel
+        proc.processBlock (buffer, midi);
+        expect (proc.getMeters().inputR.load() < 1.0e-6f, "Channel 1 must not be read as input");
+    }
+
     void testParameterInventory()
     {
         ProjectTapeGhost60AudioProcessor proc;
@@ -501,6 +516,7 @@ int main()
 {
     juce::ScopedJuceInitialiser_GUI juceInit;
 
+    testMonoInStereoOut();
     testHeadPanning();
     testParameterInventory();
     testFixedHeadTiming();

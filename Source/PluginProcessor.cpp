@@ -17,7 +17,7 @@ namespace
 }
 
 ProjectTapeGhost60AudioProcessor::ProjectTapeGhost60AudioProcessor()
-    : AudioProcessor (BusesProperties().withInput  ("Input",  juce::AudioChannelSet::stereo(), true)
+    : AudioProcessor (BusesProperties().withInput  ("Input",  juce::AudioChannelSet::mono(), true)
                                      .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
       apvts (*this, nullptr, "PARAMETERS", createParameterLayout())
 {
@@ -69,7 +69,7 @@ bool ProjectTapeGhost60AudioProcessor::isBusesLayoutSupported (const BusesLayout
 {
     const auto in = layouts.getMainInputChannelSet();
     const auto out = layouts.getMainOutputChannelSet();
-    return in == juce::AudioChannelSet::stereo() && out == juce::AudioChannelSet::stereo();
+    return in == juce::AudioChannelSet::mono() && out == juce::AudioChannelSet::stereo();
 }
 
 void ProjectTapeGhost60AudioProcessor::prepareToPlay (double sampleRate, int)
@@ -313,8 +313,8 @@ void ProjectTapeGhost60AudioProcessor::updateSmoothedTargets()
     flutter.setTargetValue (value ("FLUTTER") * 0.01f);
     outputGain.setTargetValue (juce::Decibels::decibelsToGain (value ("OUTPUT")));
     bypassAmount.setTargetValue (value ("BYPASS"));
-    // The historic machine is mono: one input mix, one tape, one output.
-    monoAmount.setTargetValue (value ("HISTORIC") > 0.5f ? 1.0f : 0.0f);
+    // The machine is mono in every mode: stereo comes only from panning the heads.
+    monoAmount.setTargetValue (1.0f);
     valveAmount.setTargetValue (value ("VALVE 6BR8") > 0.5f ? 1.0f : 0.0f);
 }
 
@@ -405,6 +405,7 @@ void ProjectTapeGhost60AudioProcessor::processBlock (juce::AudioBuffer<float>& b
     float peakOutL = meters.outputL.load (std::memory_order_relaxed);
     float peakOutR = meters.outputR.load (std::memory_order_relaxed);
 
+    // Mono in, stereo out: channel 1 of the buffer is output only.
     const bool stereo = buffer.getNumChannels() > 1;
     float* left = buffer.getWritePointer (0);
     float* right = stereo ? buffer.getWritePointer (1) : nullptr;
@@ -416,7 +417,7 @@ void ProjectTapeGhost60AudioProcessor::processBlock (juce::AudioBuffer<float>& b
         if (phase >= 1.0f) phase -= 1.0f;
 
         const float dryL = left[i];
-        const float dryR = stereo ? right[i] : dryL;
+        const float dryR = dryL;
         peakInL = juce::jmax (std::abs (dryL), peakInL * meterRelease);
         peakInR = juce::jmax (std::abs (dryR), peakInR * meterRelease);
 

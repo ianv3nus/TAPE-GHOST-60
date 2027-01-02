@@ -13,7 +13,7 @@ Overview
 
 Plugin format
 - VST3 effect
-- Stereo input / stereo output
+- Mono input / stereo output
 - Real-time safe processing
 
 Installation
@@ -24,7 +24,7 @@ Installation
 4. Rescan plugins in your DAW.
 
 Engine (Mk I oriented)
-- Mono tape path: both inputs are mixed onto one record head; the dry signal stays stereo.
+- Mono tape path: one input, one record head; the dry signal is centred. Stereo comes from panning the heads.
 - Valve stages with unity small-signal gain and AC coupling (no DC build-up).
 - Band-limited replay inside the feedback loop, so each repeat gets darker.
 - Playback heads in series: enabled heads add.
