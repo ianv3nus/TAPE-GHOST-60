@@ -67,14 +67,20 @@ private:
 
     juce::Slider inputGain, echoLevel, sustain, tapeAge, wow, flutter, outputGain, head1Time, head2Time, head3Time, tapeSpeed;
     juce::Label inputLabel, echoLabel, sustainLabel, tapeAgeLabel, wowLabel, flutterLabel, outputLabel, head1TimeLabel, head2TimeLabel, head3TimeLabel, tapeSpeedLabel;
-    juce::ToggleButton head1, head2, head3, bypass, valve6BR8, tempoSync;
+    juce::ToggleButton bypass, valve6BR8, tempoSync, historic;
+    // One stepped knob, as on the rotary-switch units. It drives HEAD 1, 2 and 3.
+    juce::Slider headSelector;
+    std::array<juce::Slider, 3> headPans;
+    std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>, 3> headPanAttachments;
+    void applyHeadSelection();
+    void showHeadSelection();
     juce::Slider::SliderStyle knobStyle = juce::Slider::RotaryVerticalDrag;
 
     MeterComponent meters;
     TransportComponent transport;
 
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> inputGainAttachment, echoLevelAttachment, sustainAttachment, tapeAgeAttachment, wowAttachment, flutterAttachment, outputGainAttachment, head1TimeAttachment, head2TimeAttachment, head3TimeAttachment, tapeSpeedAttachment;
-    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> head1Attachment, head2Attachment, head3Attachment, bypassAttachment, valve6BR8Attachment, tempoSyncAttachment;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> bypassAttachment, valve6BR8Attachment, tempoSyncAttachment, historicAttachment;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ProjectTapeGhost60AudioProcessorEditor)
 };

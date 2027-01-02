@@ -109,6 +109,10 @@ private:
         Saturator preamp, preamp2, magnetic, replayValve, dryValve;
         Biquad dryLowCut, dryBody, dryTop, vocal;
         float sag = 0.0f;
+        // Linear copy of the replay filters for the panned (side) part of the echo.
+        Biquad sideBump, sideCut, sideLoss, sideVocal;
+        DcBlocker sideDc;
+        float sidePrevious = 0.0f;
         DcBlocker preampDc, replayDc;
         Biquad recordEmphasis, recordDeEmphasis, headBump, lowCut, headLoss;
         std::array<float, numHeads> headLowPass {};
@@ -130,8 +134,8 @@ private:
     int bufferLength = 0;
     int loopLength = 0;
     std::array<Tape, 2> tapes;
-    std::array<Smoothed, numHeads> headTime, headGain;
-    Smoothed valveAmount;
+    std::array<Smoothed, numHeads> headTime, headGain, headPan;
+    Smoothed valveAmount, monoAmount;
     Smoothed inputGain, outputGain, echoLevel, sustain, tapeAge, wow, flutter, bypassAmount;
     MeterValues meters;
     Smoothed tapeSpeed;

@@ -223,10 +223,23 @@ ProjectTapeGhost60AudioProcessorEditor::ProjectTapeGhost60AudioProcessorEditor (
     tapeSpeed.setRange (0.5, 2.0, 0.001); tapeSpeed.setNumDecimalPlacesToDisplay (2); tapeSpeed.setTextValueSuffix (" x");
     for (auto* s : { &head1Time, &head2Time, &head3Time }) { s->setRange (25.0, 1200.0, 0.1); s->setNumDecimalPlacesToDisplay (1); s->setTextValueSuffix (" ms"); }
     setupLabel (inputLabel, "INPUT"); setupLabel (outputLabel, "OUTPUT"); setupLabel (echoLabel, "ECHO"); setupLabel (sustainLabel, "SUSTAIN"); setupLabel (tapeAgeLabel, "TAPE AGE"); setupLabel (wowLabel, "WOW"); setupLabel (flutterLabel, "FLUTTER"); setupLabel (head1TimeLabel, "HEAD 1 TIME"); setupLabel (head2TimeLabel, "HEAD 2 TIME"); setupLabel (head3TimeLabel, "HEAD 3 TIME"); setupLabel (tapeSpeedLabel, "TAPE SPEED");
-    addAndMakeVisible (head1); addAndMakeVisible (head2); addAndMakeVisible (head3); addAndMakeVisible (bypass);
-    head1.setButtonText ("HEAD 1"); head2.setButtonText ("HEAD 2"); head3.setButtonText ("HEAD 3"); bypass.setButtonText ("BYPASS");
+    addAndMakeVisible (bypass);
+    setupSlider (headSelector, "HEADS");
+    headSelector.textFromValueFunction = [] (double v)
+    {
+        static const char* names[] = { "1", "2", "3", "1+2", "1+3", "2+3", "1+2+3" };
+        return juce::String (names[juce::jlimit (0, 6, juce::roundToInt (v))]);
+    };
+    headSelector.setRange (0.0, 6.0, 1.0);
+    headSelector.setRotaryParameters (juce::MathConstants<float>::pi * 1.25f, juce::MathConstants<float>::pi * 2.75f, true);
+    showHeadSelection();
+    headSelector.updateText();
+    headSelector.onValueChange = [this] { applyHeadSelection(); };
+    bypass.setButtonText ("BYPASS");
     valve6BR8.setButtonText ("VALVE: ECC83 / 12AX7");
     addAndMakeVisible (valve6BR8);
+    historic.setButtonText ("HISTORIC"); addAndMakeVisible (historic);
+    historicAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (processor.apvts, "HISTORIC", historic);
     tempoSync.setButtonText ("SYNC TO DAW TEMPO"); addAndMakeVisible (tempoSync);
 
     inputGainAttachment  = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (processor.apvts, "INPUT", inputGain);
@@ -236,9 +249,6 @@ ProjectTapeGhost60AudioProcessorEditor::ProjectTapeGhost60AudioProcessorEditor (
     wowAttachment        = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (processor.apvts, "WOW", wow);
     flutterAttachment    = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (processor.apvts, "FLUTTER", flutter);
     outputGainAttachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (processor.apvts, "OUTPUT", outputGain);
-    head1Attachment      = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (processor.apvts, "HEAD 1", head1);
-    head2Attachment      = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (processor.apvts, "HEAD 2", head2);
-    head3Attachment      = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (processor.apvts, "HEAD 3", head3);
     bypassAttachment     = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (processor.apvts, "BYPASS", bypass);
     valve6BR8Attachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (processor.apvts, "VALVE 6BR8", valve6BR8);
     head1TimeAttachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (processor.apvts, "HEAD 1 TIME", head1Time);
@@ -246,6 +256,19 @@ ProjectTapeGhost60AudioProcessorEditor::ProjectTapeGhost60AudioProcessorEditor (
     head3TimeAttachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (processor.apvts, "HEAD 3 TIME", head3Time);
     tapeSpeedAttachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (processor.apvts, "TAPE SPEED", tapeSpeed);
     tempoSyncAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (processor.apvts, "TEMPO SYNC", tempoSync);
+
+    for (int h = 0; h < 3; ++h)
+    {
+        auto& pan = headPans[(size_t) h];
+        pan.setSliderStyle (juce::Slider::LinearHorizontal);
+        pan.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
+        pan.setPopupDisplayEnabled (true, true, this);
+        pan.setDoubleClickReturnValue (true, 0.0);
+        pan.setTooltip ("Pan head " + juce::String (h + 1));
+        addAndMakeVisible (pan);
+        headPanAttachments[(size_t) h] = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (
+            processor.apvts, "HEAD " + juce::String (h + 1) + " PAN", pan);
+    }
 
     addAndMakeVisible (meters);
     addAndMakeVisible (transport);
@@ -350,21 +373,25 @@ void ProjectTapeGhost60AudioProcessorEditor::resized()
 
     auto headsContent = headsGroup.getBounds().reduced (20, 26);
     auto syncArea = headsContent.removeFromBottom (28);
-    tempoSync.setBounds (syncArea.withSizeKeepingCentre (180, 26));
+    historic.setBounds (syncArea.removeFromLeft (syncArea.getWidth() * 2 / 5).reduced (2, 1));
+    tempoSync.setBounds (syncArea.reduced (2, 1));
     headsContent.removeFromBottom (5);
+    headSelector.setBounds (headsContent.removeFromTop (headsContent.getHeight() * 45 / 100));
+    headsContent.removeFromTop (4);
     const int headCol = headsContent.getWidth() / 3;
     auto headCell1 = headsContent.removeFromLeft (headCol).reduced (3, 0);
     auto headCell2 = headsContent.removeFromLeft (headCol).reduced (3, 0);
     auto headCell3 = headsContent.reduced (3, 0);
-    auto placeHead = [&] (juce::Rectangle<int> cell, juce::ToggleButton& button, juce::Label& label, juce::Slider& slider)
+    auto placeHead = [&] (juce::Rectangle<int> cell, juce::Label& label, juce::Slider& slider)
     {
-        button.setBounds (cell.removeFromTop (28));
-        cell.removeFromTop (4);
         placeKnobWithLabel (cell, label, slider);
     };
-    placeHead (headCell1, head1, head1TimeLabel, head1Time);
-    placeHead (headCell2, head2, head2TimeLabel, head2Time);
-    placeHead (headCell3, head3, head3TimeLabel, head3Time);
+    headPans[0].setBounds (headCell1.removeFromBottom (18));
+    headPans[1].setBounds (headCell2.removeFromBottom (18));
+    headPans[2].setBounds (headCell3.removeFromBottom (18));
+    placeHead (headCell1, head1TimeLabel, head1Time);
+    placeHead (headCell2, head2TimeLabel, head2Time);
+    placeHead (headCell3, head3TimeLabel, head3Time);
 
     auto tapeContent = tapeGroup.getBounds().reduced (18, 22);
     const int tapeColWidth = tapeContent.getWidth() / 4;
@@ -374,8 +401,47 @@ void ProjectTapeGhost60AudioProcessorEditor::resized()
     placeKnobWithLabel (tapeContent.reduced (4, 0), tapeSpeedLabel, tapeSpeed);
 }
 
+namespace
+{
+    // Bit 0 = head 1, bit 1 = head 2, bit 2 = head 3, in knob order.
+    constexpr int headMasks[] = { 1, 2, 4, 3, 5, 6, 7 };
+    const char* const headIds[] = { "HEAD 1", "HEAD 2", "HEAD 3" };
+}
+
+void ProjectTapeGhost60AudioProcessorEditor::applyHeadSelection()
+{
+    const int mask = headMasks[juce::jlimit (0, 6, juce::roundToInt (headSelector.getValue()))];
+    for (int h = 0; h < 3; ++h)
+        if (auto* p = processor.apvts.getParameter (headIds[h]))
+        {
+            const float v = (mask & (1 << h)) != 0 ? 1.0f : 0.0f;
+            if ((p->getValue() > 0.5f) != (v > 0.5f))
+            {
+                p->beginChangeGesture();
+                p->setValueNotifyingHost (v);
+                p->endChangeGesture();
+            }
+        }
+}
+
+// Keeps the knob in step with presets, automation and saved sessions.
+void ProjectTapeGhost60AudioProcessorEditor::showHeadSelection()
+{
+    if (headSelector.isMouseButtonDown())
+        return;
+    const auto on = processor.getHeadEnableStates();
+    const int mask = (on[0] ? 1 : 0) | (on[1] ? 2 : 0) | (on[2] ? 4 : 0);
+    for (int i = 0; i < 7; ++i)
+        if (headMasks[i] == mask)
+            headSelector.setValue (i, juce::dontSendNotification);
+}
+
 void ProjectTapeGhost60AudioProcessorEditor::timerCallback()
 {
+    showHeadSelection();
+    const bool free = ! historic.getToggleState();
+    for (auto* control : std::initializer_list<juce::Component*> { &head1Time, &head2Time, &head3Time, &tapeSpeed, &tempoSync })
+        control->setEnabled (free);
     meters.setMeters (processor.getMeters());
     transport.setTransport (processor.getTransportPhase(), processor.getHeadPositionsSeconds(), processor.getHeadEnableStates());
     valve6BR8.setButtonText (valve6BR8.getToggleState() ? "VALVE: 6BR8" : "VALVE: ECC83 / 12AX7");
