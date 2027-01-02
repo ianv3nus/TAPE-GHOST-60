@@ -148,7 +148,7 @@ void ProjectTapeGhost60AudioProcessor::resetTape()
         tape.preampDc.reset(); tape.replayDc.reset();
         for (auto* f : { &tape.recordEmphasis, &tape.recordDeEmphasis, &tape.headBump, &tape.lowCut, &tape.headLoss }) f->reset();
         tape.headLowPass.fill (0.0f);
-        tape.ap1 = tape.ap2 = tape.lfo = tape.presLow = tape.presHigh = tape.fbLow = tape.fbHigh = tape.hissLow = tape.hissHigh = tape.drift = tape.driftSmooth = tape.feedback = 0.0f;
+        tape.scrape = tape.scrapeSlow = tape.presLow = tape.presHigh = tape.fbLow = tape.fbHigh = tape.hissLow = tape.hissHigh = tape.drift = tape.driftSmooth = tape.feedback = 0.0f;
         tape.wowPhase = tape.wowPhase2 = tape.flutterPhase = tape.flutterPhase2 = 0.0;
         tape.noiseState = seed;
         seed = 0x9e3779b9u; // independent hiss on the second track
@@ -393,6 +393,8 @@ void ProjectTapeGhost60AudioProcessor::processBlock (juce::AudioBuffer<float>& b
     const float hissLowCoeff = 1.0f - std::exp (-2.0f * pi * 5500.0f / sr);
     const float hissHighCoeff = 1.0f - std::exp (-2.0f * pi * 300.0f / sr);
     const float driftCoeff = 1.0f - std::exp (-2.0f * pi * 0.6f / sr);
+    const float scrapeCoeff = 1.0f - std::exp (-2.0f * pi * 7.0f / sr);
+    const float scrapeSlowCoeff = 1.0f - std::exp (-2.0f * pi * 2.0f / sr);
     const float meterRelease = std::exp (-1.0f / (meterReleaseSeconds * sr));
     const float jointLength = 0.014f * sr;
     const float recordCoeff = 1.0f - 2.0f * pi * 33.0f / sr;
@@ -463,6 +465,9 @@ void ProjectTapeGhost60AudioProcessor::processBlock (juce::AudioBuffer<float>& b
                              + 18.0f * transport.driftSmooth);
         const float flutterMs = (0.006f + 0.11f * flutterAmount)
                               * (0.7f * advance (transport.flutterPhase, 9.3 * speed) + 0.3f * advance (transport.flutterPhase2, 13.7 * speed));
+        transport.scrape += scrapeCoeff * (whiteNoise (transport) - transport.scrape);
+        transport.scrapeSlow += scrapeSlowCoeff * (transport.scrape - transport.scrapeSlow);
+        const float scrapeMs = (1.5f + 4.0f * flutterAmount + 2.0f * age0) * (transport.scrape - transport.scrapeSlow);
 
         // The splice tugs the transport for a moment: a small, brief pitch bend.
         float jerkMs = 0.0f;
@@ -481,7 +486,7 @@ void ProjectTapeGhost60AudioProcessor::processBlock (juce::AudioBuffer<float>& b
             // Speed errors add up over the distance the tape travels to the head.
             const float reach = seconds / 0.105f;
             delays[(size_t) h] = juce::jlimit (2.0, (double) bufferLength - 4.0,
-                                               (double) (sr * (seconds + 0.001f * reach * (wowMs + flutterMs + jerkMs)) / speed));
+                                               (double) (sr * (seconds + 0.001f * reach * (wowMs + flutterMs + scrapeMs + jerkMs)) / speed));
             // Faded, so that switching a head does not click.
             gains[(size_t) h] = headGain[(size_t) h].getNextValue();
             headSum += gains[(size_t) h];
@@ -593,16 +598,13 @@ void ProjectTapeGhost60AudioProcessor::processBlock (juce::AudioBuffer<float>& b
             // Loud passages lose more treble, so tone follows the dynamics of each repeat.
             tape.fbLow += fbLowCoeff * (1.0f - 0.35f * juce::jmin (1.0f, std::abs (tape.fbLow) * 2.0f)) * (back - tape.fbLow);
             tape.fbHigh += fbHighCoeff * (tape.fbLow - tape.fbHigh);
-            // Slowly moving all-pass pair: each repeat picks up more phaser-like colour.
+            // Soft limiter on the regeneration: untouched when quiet, then it gives way
+            // gradually, so a runaway swells and breathes and does not pin to a rail.
             const float band = tape.fbLow - tape.fbHigh;
-            tape.lfo += 0.6f / sr;
-            tape.lfo -= std::floor (tape.lfo);
-            const float a = 0.75f + 0.15f * std::sin (2.0f * pi * tape.lfo);
-            const float s1 = tape.ap1 - a * band;
-            tape.ap1 = band + a * s1;
-            const float s2 = tape.ap2 - a * s1;
-            tape.ap2 = s1 + a * s2;
-            tape.feedback = 0.65f * band + 0.35f * s2;
+            constexpr float knee = 0.12f, span = 0.38f;
+            const float level = std::abs (band);
+            tape.feedback = level <= knee ? band
+                          : std::copysign (knee + span * std::tanh ((level - knee) / span), band);
         }
 
         // ---- Output.

@@ -117,7 +117,7 @@ private:
         Biquad recordEmphasis, recordDeEmphasis, headBump, lowCut, headLoss;
         std::array<float, numHeads> headLowPass {};
         float fbLow = 0.0f, fbHigh = 0.0f;
-        float ap1 = 0.0f, ap2 = 0.0f, lfo = 0.0f, presLow = 0.0f, presHigh = 0.0f;
+        float scrape = 0.0f, scrapeSlow = 0.0f, presLow = 0.0f, presHigh = 0.0f;
         float hissLow = 0.0f, hissHigh = 0.0f, drift = 0.0f, driftSmooth = 0.0f;
         double wowPhase = 0.0, wowPhase2 = 0.0, flutterPhase = 0.0, flutterPhase2 = 0.0;
         float feedback = 0.0f;
