@@ -136,9 +136,9 @@ namespace
         expect (late < 0.03f, "Only tape noise should remain after 40 s");
     }
 
-    void testInputAndSustainAreAudible()
+    void testInputChangesLevel()
     {
-        const auto level = [this] (float inputDb)
+        const auto level = [] (float inputDb)
         {
             ProjectTapeGhost60AudioProcessor proc;
             setParamPlain (proc, "INPUT", inputDb);
@@ -152,12 +152,11 @@ namespace
         };
         expect (level (12.0f) > 2.5f * level (0.0f), "INPUT must raise the level");
         expect (level (-12.0f) < 0.5f * level (0.0f), "INPUT must lower the level");
-        expect (echoRmsAfterTone (100.0f, 1) < echoRmsAfterTone (40.0f, 1) + 0.02f, "Repeats must still die away");
     }
 
     void testSustainChangesTail()
     {
-        const auto tail = [this] (float sustainPercent)
+        const auto tail = [] (float sustainPercent)
         {
             ProjectTapeGhost60AudioProcessor proc;
             setParamPlain (proc, "ECHO", 100.0f);
@@ -587,7 +586,7 @@ int main()
     testHeadPanning();
     testRepeatsDieAway();
     testSustainChangesTail();
-    testInputAndSustainAreAudible();
+    testInputChangesLevel();
     testParameterInventory();
     testFixedHeadTiming();
     testTapeSpeedChangesEchoTimeWithoutRunaway();
