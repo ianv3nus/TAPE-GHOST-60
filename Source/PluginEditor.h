@@ -64,6 +64,10 @@ private:
     // One key per playback head; any combination can be held down.
     std::array<juce::ToggleButton, 3> headKeys;
     std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment>, 3> headKeyAttachments;
+    juce::Slider mix;
+    juce::Label mixLabel;
+    std::array<juce::Slider, 3> headLevels, headDivs;
+    std::vector<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>> extraAttachments;
     std::array<juce::Slider, 3> headPans;
     std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>, 3> headPanAttachments;
     juce::Slider::SliderStyle knobStyle = juce::Slider::RotaryVerticalDrag;

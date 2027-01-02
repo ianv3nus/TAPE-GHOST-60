@@ -114,11 +114,33 @@ namespace
         expect (proc.getMeters().inputR.load() < 1.0e-6f, "Channel 1 must not be read as input");
     }
 
+    void testRepeatsDieAway()
+    {
+        ProjectTapeGhost60AudioProcessor proc;
+        for (const char* id : { "ECHO", "SUSTAIN", "HEAD 1", "HEAD 2", "HEAD 3" })
+            proc.apvts.getParameter (id)->setValueNotifyingHost (1.0f);
+        proc.prepareToPlay (48000.0, 480);
+        juce::AudioBuffer<float> buffer (2, 480);
+        juce::MidiBuffer midi;
+        float late = 0.0f;
+        for (int block = 0; block < 4000; ++block) // 40 s
+        {
+            buffer.clear();
+            if (block < 20)
+                for (int i = 0; i < 480; ++i)
+                    buffer.setSample (0, i, 0.5f * std::sin ((float) i * 0.06f));
+            proc.processBlock (buffer, midi);
+            if (block >= 3900)
+                late = juce::jmax (late, buffer.getMagnitude (0, 480));
+        }
+        expect (late < 0.03f, "Only tape noise should remain after 40 s");
+    }
+
     void testParameterInventory()
     {
         ProjectTapeGhost60AudioProcessor proc;
-        const std::array<const char*, 21> ids {
-            "HISTORIC", "HEAD 1 PAN", "HEAD 2 PAN", "HEAD 3 PAN",
+        const std::array<const char*, 25> ids {
+            "MIX", "HEAD 1 LEVEL", "HEAD 2 LEVEL", "HEAD 3 LEVEL", "HISTORIC", "HEAD 1 PAN", "HEAD 2 PAN", "HEAD 3 PAN",
             "INPUT", "ECHO", "SUSTAIN",
             "HEAD 1", "HEAD 2", "HEAD 3",
             "TAPE AGE", "WOW", "FLUTTER",
@@ -163,8 +185,8 @@ namespace
         ProjectTapeGhost60AudioProcessor proc;
         proc.prepareToPlay (sampleRate, blockSize);
 
-        const std::array<const char*, 21> ids {
-            "HISTORIC", "HEAD 1 PAN", "HEAD 2 PAN", "HEAD 3 PAN",
+        const std::array<const char*, 25> ids {
+            "MIX", "HEAD 1 LEVEL", "HEAD 2 LEVEL", "HEAD 3 LEVEL", "HISTORIC", "HEAD 1 PAN", "HEAD 2 PAN", "HEAD 3 PAN",
             "INPUT", "ECHO", "SUSTAIN",
             "HEAD 1", "HEAD 2", "HEAD 3",
             "TAPE AGE", "WOW", "FLUTTER",
@@ -339,8 +361,8 @@ namespace
     void testPresetPersistence()
     {
         ProjectTapeGhost60AudioProcessor src;
-        const std::array<const char*, 21> ids {
-            "HISTORIC", "HEAD 1 PAN", "HEAD 2 PAN", "HEAD 3 PAN",
+        const std::array<const char*, 25> ids {
+            "MIX", "HEAD 1 LEVEL", "HEAD 2 LEVEL", "HEAD 3 LEVEL", "HISTORIC", "HEAD 1 PAN", "HEAD 2 PAN", "HEAD 3 PAN",
             "INPUT", "ECHO", "SUSTAIN",
             "HEAD 1", "HEAD 2", "HEAD 3",
             "TAPE AGE", "WOW", "FLUTTER",
@@ -518,6 +540,7 @@ int main()
 
     testMonoInStereoOut();
     testHeadPanning();
+    testRepeatsDieAway();
     testParameterInventory();
     testFixedHeadTiming();
     testTapeSpeedChangesEchoTimeWithoutRunaway();

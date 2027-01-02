@@ -25,6 +25,7 @@ Installation
 
 Engine (Mk I oriented)
 - Mono tape path: one input, one record head; the dry signal is centred. Stereo comes from panning the heads.
+- MIX control, per-head level, and note figures (straight, dotted, triplet) when synced to the DAW.
 - Valve stages with unity small-signal gain and AC coupling (no DC build-up).
 - Band-limited replay inside the feedback loop, so each repeat gets darker.
 - Playback heads in series: enabled heads add.

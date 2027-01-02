@@ -90,9 +90,6 @@ void ProjectTapeGhost60AudioProcessorEditor::MeterComponent::paint (juce::Graphi
 {
     g.fillAll (juce::Colour (0xff241d16));
     auto bounds = getLocalBounds().toFloat().reduced (3.0f);
-    const float gap = 5.0f;
-    const float cellWidth = (bounds.getWidth() - gap * 3.0f) * 0.25f;
-
     auto drawVu = [&g] (juce::Rectangle<float> cell, float value, const juce::String& label)
     {
         g.setColour (juce::Colour (0xffa88952));
@@ -123,15 +120,7 @@ void ProjectTapeGhost60AudioProcessorEditor::MeterComponent::paint (juce::Graphi
         g.fillEllipse (centre.x - 2.2f, centre.y - 2.2f, 4.4f, 4.4f);
     };
 
-    auto cell = [&] (int index)
-    {
-        return juce::Rectangle<float> (bounds.getX() + (cellWidth + gap) * (float) index,
-                                       bounds.getY(), cellWidth, bounds.getHeight());
-    };
-    drawVu (cell (0), inputL, "INPUT L");
-    drawVu (cell (1), inputR, "INPUT R");
-    drawVu (cell (2), outputL, "OUTPUT L");
-    drawVu (cell (3), outputR, "OUTPUT R");
+    drawVu (bounds.withSizeKeepingCentre (160.0f, bounds.getHeight()), inputL, "INPUT");
 }
 
 void ProjectTapeGhost60AudioProcessorEditor::TransportComponent::setTransport (float p, std::array<float, 3> heads, std::array<bool, 3> enables) noexcept
@@ -193,7 +182,9 @@ ProjectTapeGhost60AudioProcessorEditor::ProjectTapeGhost60AudioProcessorEditor (
 {
     setLookAndFeel (&lookAndFeel);
     setResizable (true, true);
-    setResizeLimits (820, 560, 1400, 1000);
+    setResizable (true, true);
+    setResizeLimits (700, 476, 1500, 1020);
+    getConstrainer()->setFixedAspectRatio (1000.0 / 680.0);
     setSize (1000, 680);
 
     auto setupSlider = [this] (juce::Slider& s, const juce::String& text)
@@ -230,6 +221,27 @@ ProjectTapeGhost60AudioProcessorEditor::ProjectTapeGhost60AudioProcessorEditor (
         headKeyAttachments[(size_t) i] = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (
             processor.apvts, "HEAD " + juce::String (i + 1), key);
     }
+    const auto addKnob = [this] (juce::Slider& s, const juce::String& id, bool showText)
+    {
+        s.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
+        s.setTextBoxStyle (showText ? juce::Slider::TextBoxBelow : juce::Slider::NoTextBox, true, 90, 18);
+        s.setColour (juce::Slider::textBoxTextColourId, juce::Colour (0xfff3ecd8));
+        s.setColour (juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
+        s.setPopupDisplayEnabled (! showText, false, this);
+        addAndMakeVisible (s);
+        extraAttachments.push_back (std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (processor.apvts, id, s));
+    };
+    addKnob (mix, "MIX", true);
+    mixLabel.setText ("MIX", juce::dontSendNotification);
+    mixLabel.setJustificationType (juce::Justification::centred);
+    mixLabel.setColour (juce::Label::textColourId, juce::Colour (0xfff3ecd8));
+    addAndMakeVisible (mixLabel);
+    for (int h = 0; h < 3; ++h)
+    {
+        addKnob (headLevels[(size_t) h], "HEAD " + juce::String (h + 1) + " LEVEL", false);
+        addKnob (headDivs[(size_t) h], "HEAD " + juce::String (h + 1) + " DIV", true);
+    }
+
     bypass.setButtonText ("BYPASS");
     valve6BR8.setButtonText ("VALVE: ECC83 / 12AX7");
     addAndMakeVisible (valve6BR8);
@@ -309,10 +321,11 @@ void ProjectTapeGhost60AudioProcessorEditor::paint (juce::Graphics& g)
 
 void ProjectTapeGhost60AudioProcessorEditor::resized()
 {
-    const float sx = (float) getWidth() / 1000.0f, sy = (float) getHeight() / 680.0f;
-    const auto place = [sx, sy] (juce::Component& comp, int x, int y, int w, int h)
+    const auto scale = juce::AffineTransform::scale ((float) getWidth() / 1000.0f);
+    const auto place = [scale] (juce::Component& comp, int x, int y, int w, int h)
     {
-        comp.setBounds (juce::Rectangle<float> ((float) x * sx, (float) y * sy, (float) w * sx, (float) h * sy).toNearestInt());
+        comp.setTransform (scale);
+        comp.setBounds (x, y, w, h);
     };
     const auto knob = [&place] (juce::Label& label, juce::Slider& slider, int x, int y)
     {
@@ -324,10 +337,12 @@ void ProjectTapeGhost60AudioProcessorEditor::resized()
     place (transport, 40, 118, 920, 130);
 
     // Four main knobs, one under each head.
-    knob (inputLabel, inputGain, 218, 254);
-    knob (echoLabel, echoLevel, 368, 254);
-    knob (sustainLabel, sustain, 518, 254);
-    knob (outputLabel, outputGain, 668, 254);
+    knob (inputLabel, inputGain, 160, 254);
+    knob (echoLabel, echoLevel, 294, 254);
+    knob (sustainLabel, sustain, 428, 254);
+    knob (outputLabel, outputGain, 696, 254);
+
+    knob (mixLabel, mix, 562, 254);
 
     // Piano keys in the middle, switches at both sides.
     for (int h = 0; h < 3; ++h)
@@ -344,8 +359,10 @@ void ProjectTapeGhost60AudioProcessorEditor::resized()
     {
         const int x = 36 + h * 128;
         place (*timeLabels[h], x, 548, 120, 16);
-        place (*times[h], x, 564, 120, 76);
-        place (headPans[(size_t) h], x + 10, 642, 100, 22);
+        place (*times[h], x, 564, 120, 66);
+        place (headDivs[(size_t) h], x, 564, 120, 66);
+        place (headLevels[(size_t) h], x, 632, 38, 34);
+        place (headPans[(size_t) h], x + 42, 638, 80, 22);
     }
     knob (tapeAgeLabel, tapeAge, 430, 550);
     knob (wowLabel, wow, 560, 550);
@@ -355,9 +372,16 @@ void ProjectTapeGhost60AudioProcessorEditor::resized()
 
 void ProjectTapeGhost60AudioProcessorEditor::timerCallback()
 {
-    const bool free = ! historic.getToggleState();
-    for (auto* control : std::initializer_list<juce::Component*> { &head1Time, &head2Time, &head3Time, &tapeSpeed, &tempoSync })
-        control->setEnabled (free);
+    const bool sync = tempoSync.getToggleState();
+    const bool free = ! historic.getToggleState() && ! sync;
+    juce::Slider* times[] = { &head1Time, &head2Time, &head3Time };
+    for (int h = 0; h < 3; ++h)
+    {
+        times[h]->setVisible (! sync);
+        times[h]->setEnabled (free);
+        headDivs[(size_t) h].setVisible (sync);
+    }
+    tapeSpeed.setEnabled (free);
     meters.setMeters (processor.getMeters());
     transport.setTransport (processor.getTransportPhase(), processor.getHeadPositionsSeconds(), processor.getHeadEnableStates());
     valve6BR8.setButtonText (valve6BR8.getToggleState() ? "VALVE: 6BR8" : "VALVE: ECC83 / 12AX7");
