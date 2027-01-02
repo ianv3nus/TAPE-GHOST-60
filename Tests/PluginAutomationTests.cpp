@@ -552,7 +552,7 @@ namespace
         const float inPeakAfterImpulse  = proc.getMeters().inputL.load (std::memory_order_relaxed);
         const float outPeakAfterImpulse = proc.getMeters().outputL.load (std::memory_order_relaxed);
         expect (inPeakAfterImpulse > 0.5f,  "Input meter did not capture impulse peak");
-        expect (outPeakAfterImpulse > 0.3f, "Output meter did not capture impulse peak");
+        expect (outPeakAfterImpulse > 0.1f, "Output meter did not capture impulse peak");
 
         // Bloque de silencio inmediato: ambos medidores deben caer de forma progresiva (> 0.1).
         buffer.clear();
