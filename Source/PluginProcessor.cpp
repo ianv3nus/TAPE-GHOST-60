@@ -439,10 +439,10 @@ void ProjectTapeGhost60AudioProcessor::processBlock (juce::AudioBuffer<float>& b
 
         const float dryL = left[i];
         const float dryR = dryL;
-        peakInL = juce::jmax (std::abs (dryL), peakInL * meterRelease);
-        peakInR = juce::jmax (std::abs (dryR), peakInR * meterRelease);
-
         const float inGain = inputGain.getNextValue();
+        peakInL = juce::jmax (std::abs (dryL * inGain), peakInL * meterRelease);
+        peakInR = juce::jmax (std::abs (dryR * inGain), peakInR * meterRelease);
+
         const float outGain = outputGain.getNextValue();
         const float echo = echoLevel.getNextValue();
         const float regen = sustain.getNextValue();
@@ -578,7 +578,7 @@ void ProjectTapeGhost60AudioProcessor::processBlock (juce::AudioBuffer<float>& b
         }
 
         // The loop always loses level, so repeats die away even at full SUSTAIN.
-        const float loopGain = 0.78f * std::pow (regen, 1.2f) / juce::jmax (1.0f, headSum);
+        const float loopGain = 0.98f * std::pow (regen, 0.8f) / juce::jmax (1.0f, headSum);
         for (int ch = 0; ch < 2; ++ch)
         {
             auto& tape = tapes[(size_t) ch];
@@ -597,15 +597,15 @@ void ProjectTapeGhost60AudioProcessor::processBlock (juce::AudioBuffer<float>& b
             const float dryDrive = juce::jlimit (0.2f, 1.5f, 0.35f * inGain) * (1.0f - 0.15f * valve);
             float d = tape.dryValve.process (in[ch], dryDrive, 0.12f);
             d = tape.dryBody.process (tape.dryLowCut.process (d));
-            direct[ch] = tape.dryTop.process (d);
-            wet[ch] = tape.vocal.process (replayed[ch]) * (echo * 1.5f / std::sqrt (juce::jmax (1.0f, inGain)));
+            direct[ch] = tape.dryTop.process (d) * inGain;
+            wet[ch] = tape.vocal.process (replayed[ch]) * (echo * 1.5f);
         }
 
         direct[1] += (direct[0] - direct[1]) * mono;
         wet[1] += (wet[0] - wet[1]) * mono;
         side[1] += (side[0] - side[1]) * mono;
         for (int ch = 0; ch < 2; ++ch)
-            side[ch] *= echo * 1.5f / std::sqrt (juce::jmax (1.0f, inGain));
+            side[ch] *= echo * 1.5f;
         wet[0] -= side[0];
         wet[1] += side[1];
 

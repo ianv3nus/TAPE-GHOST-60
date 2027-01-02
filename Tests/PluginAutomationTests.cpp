@@ -136,6 +136,25 @@ namespace
         expect (late < 0.03f, "Only tape noise should remain after 40 s");
     }
 
+    void testInputAndSustainAreAudible()
+    {
+        const auto level = [this] (float inputDb)
+        {
+            ProjectTapeGhost60AudioProcessor proc;
+            setParamPlain (proc, "INPUT", inputDb);
+            setParamPlain (proc, "ECHO", 0.0f);
+            proc.prepareToPlay (48000.0, 480);
+            juce::AudioBuffer<float> buffer (2, 480);
+            juce::MidiBuffer midi;
+            double phase = 0.0;
+            for (int b = 0; b < 20; ++b) { fillSine (buffer, 48000.0, 600.0, 0.05f, phase); proc.processBlock (buffer, midi); }
+            return computeRms (buffer);
+        };
+        expect (level (12.0f) > 2.5f * level (0.0f), "INPUT must raise the level");
+        expect (level (-12.0f) < 0.5f * level (0.0f), "INPUT must lower the level");
+        expect (echoRmsAfterTone (100.0f, 1) < echoRmsAfterTone (40.0f, 1) + 0.02f, "Repeats must still die away");
+    }
+
     void testParameterInventory()
     {
         ProjectTapeGhost60AudioProcessor proc;
@@ -541,6 +560,7 @@ int main()
     testMonoInStereoOut();
     testHeadPanning();
     testRepeatsDieAway();
+    testInputAndSustainAreAudible();
     testParameterInventory();
     testFixedHeadTiming();
     testTapeSpeedChangesEchoTimeWithoutRunaway();

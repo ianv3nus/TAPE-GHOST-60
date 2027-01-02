@@ -140,8 +140,8 @@ void ProjectTapeGhost60AudioProcessorEditor::TransportComponent::paint (juce::Gr
     loop.startNewSubPath (68.0f, 16.0f);
     loop.lineTo (850.0f, 30.0f);
     loop.lineTo (850.0f, 58.0f);
-    loop.lineTo (680.0f, 86.0f);
-    loop.lineTo (230.0f, 86.0f);
+    loop.lineTo (700.0f, 86.0f);
+    loop.lineTo (140.0f, 86.0f);
     loop.lineTo (68.0f, 112.0f);
     loop.closeSubPath();
     g.setColour (juce::Colour (0xff6b4630));
@@ -161,7 +161,7 @@ void ProjectTapeGhost60AudioProcessorEditor::TransportComponent::paint (juce::Gr
     const char* const names[] = { "Record", "1", "2", "3" };
     for (int i = 0; i < 4; ++i)
     {
-        const float x = 230.0f + 150.0f * (float) i;
+        const float x = 170.0f + 145.0f * (float) i;
         const bool on = i == 0 || headEnabled[(size_t) (i - 1)];
         g.setColour (juce::Colour (0xffaeb6b9));
         g.fillRoundedRectangle (x - 22.0f, 72.0f, 44.0f, 36.0f, 5.0f);
@@ -317,6 +317,8 @@ void ProjectTapeGhost60AudioProcessorEditor::paint (juce::Graphics& g)
     g.drawText ("Tape Ghost 60", 44, 24, 420, 44, juce::Justification::centredLeft);
     g.setFont (juce::Font (juce::FontOptions (14.0f)));
     g.drawText ("Valve tape echo with three playback heads", 46, 68, 420, 20, juce::Justification::centredLeft);
+    for (int h = 0; h < 3; ++h)
+        g.drawText ("VOL", 377 + h * 145, 466, 42, 16, juce::Justification::centred);
 }
 
 void ProjectTapeGhost60AudioProcessorEditor::resized()
@@ -336,38 +338,38 @@ void ProjectTapeGhost60AudioProcessorEditor::resized()
     place (meters, 520, 22, 440, 70);
     place (transport, 40, 118, 920, 130);
 
-    // Four main knobs, one under each head.
-    knob (inputLabel, inputGain, 160, 254);
-    knob (echoLabel, echoLevel, 294, 254);
-    knob (sustainLabel, sustain, 428, 254);
-    knob (outputLabel, outputGain, 696, 254);
+    // One row of five main knobs.
+    juce::Label* labels[] = { &inputLabel, &echoLabel, &sustainLabel, &mixLabel, &outputLabel };
+    juce::Slider* mains[] = { &inputGain, &echoLevel, &sustain, &mix, &outputGain };
+    for (int i = 0; i < 5; ++i)
+    {
+        place (*labels[i], 208 + i * 120, 254, 105, 18);
+        place (*mains[i], 208 + i * 120, 272, 105, 84);
+    }
 
-    knob (mixLabel, mix, 562, 254);
-
-    // Piano keys in the middle, switches at both sides.
-    for (int h = 0; h < 3; ++h)
-        place (headKeys[(size_t) h], 298 + h * 136, 408, 132, 104);
-    place (bypass, 50, 300, 140, 44);
-    place (valve6BR8, 44, 430, 220, 44);
-    place (historic, 800, 300, 150, 44);
-    place (tempoSync, 750, 430, 210, 44);
-
-    // Front flap: controls the original unit did not have.
-    juce::Label* timeLabels[] = { &head1TimeLabel, &head2TimeLabel, &head3TimeLabel };
+    // One column per head: key, time, volume and pan.
     juce::Slider* times[] = { &head1Time, &head2Time, &head3Time };
+    juce::Label* timeLabels[] = { &head1TimeLabel, &head2TimeLabel, &head3TimeLabel };
     for (int h = 0; h < 3; ++h)
     {
-        const int x = 36 + h * 128;
-        place (*timeLabels[h], x, 548, 120, 16);
-        place (*times[h], x, 564, 120, 66);
-        place (headDivs[(size_t) h], x, 564, 120, 66);
-        place (headLevels[(size_t) h], x, 632, 38, 34);
-        place (headPans[(size_t) h], x + 42, 638, 80, 22);
+        const int x = 291 + h * 145;
+        timeLabels[h]->setVisible (false);
+        place (headKeys[(size_t) h], x, 366, 128, 46);
+        place (*times[h], x, 418, 86, 76);
+        place (headDivs[(size_t) h], x, 418, 86, 76);
+        place (headLevels[(size_t) h], x + 86, 420, 42, 44);
+        place (headPans[(size_t) h], x + 4, 500, 120, 20);
     }
-    knob (tapeAgeLabel, tapeAge, 430, 550);
-    knob (wowLabel, wow, 560, 550);
-    knob (flutterLabel, flutter, 690, 550);
-    knob (tapeSpeedLabel, tapeSpeed, 820, 550);
+
+    place (bypass, 40, 372, 150, 44);
+    place (valve6BR8, 40, 430, 220, 44);
+    place (historic, 780, 372, 150, 44);
+    place (tempoSync, 740, 430, 210, 44);
+
+    knob (tapeAgeLabel, tapeAge, 208, 550);
+    knob (wowLabel, wow, 368, 550);
+    knob (flutterLabel, flutter, 528, 550);
+    knob (tapeSpeedLabel, tapeSpeed, 688, 550);
 }
 
 void ProjectTapeGhost60AudioProcessorEditor::timerCallback()
