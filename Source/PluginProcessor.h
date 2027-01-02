@@ -70,6 +70,8 @@ private:
         void prepareHighShelf (double sampleRate, float freqHz, float gainDb, float q);
         void prepareLowPass (double sampleRate, float freqHz, float q);
         void prepareHighPass (double sampleRate, float freqHz, float q);
+        // First order (6 dB/oct), like the valve unit's passive RC networks.
+        void prepareRC (double sampleRate, float freqHz, bool highPass);
         void preparePeak (double sampleRate, float freqHz, float gainDb, float q);
         void makeInverseOf (const Biquad& other) noexcept;
         float process (float x) noexcept;
@@ -100,8 +102,13 @@ private:
     {
         std::vector<float> buffer;
         int writeIndex = 0;
-        int loopPosition = 0;
-        Saturator preamp, magnetic, replayValve;
+        double loopPosition = 0.0;
+        // Poor contact with the heads: random, short losses of level and treble.
+        float dropTarget = 0.0f, dropDepth = 0.0f, dropLow = 0.0f, comboLow = 0.0f;
+        int dropCountdown = 0;
+        Saturator preamp, preamp2, magnetic, replayValve, dryValve;
+        Biquad dryLowCut, dryBody, dryTop, vocal;
+        float sag = 0.0f;
         DcBlocker preampDc, replayDc;
         Biquad recordEmphasis, recordDeEmphasis, headBump, lowCut, headLoss;
         std::array<float, numHeads> headLowPass {};

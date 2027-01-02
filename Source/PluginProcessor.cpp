@@ -9,8 +9,8 @@ namespace
 
     // Head 1 at 104.5 ms was measured from one recording of a valve unit; heads 2
     // and 3 are extrapolated from equal head spacing (estimates, see README).
-    constexpr float maxHistoricalSeconds = 2.45f;   // 1200 ms at half speed, plus modulation
-    constexpr float loopSeconds = 1.575f;           // 15 inch loop at 1 inch per 105 ms
+    constexpr float maxHistoricalSeconds = 6.6f;    // one full loop at half speed, plus margin
+    constexpr float loopSeconds = 3.2f;             // 24 inch loop at 7.5 ips
     constexpr float emphasisFreqHz = 3000.0f;
     constexpr float emphasisGainDb = 7.0f;
     constexpr float meterReleaseSeconds = 0.250f;
@@ -113,8 +113,13 @@ void ProjectTapeGhost60AudioProcessor::resetTape()
     for (auto& tape : tapes)
     {
         std::fill (tape.buffer.begin(), tape.buffer.end(), 0.0f);
-        tape.writeIndex = tape.loopPosition = 0;
-        for (auto* st : { &tape.preamp, &tape.magnetic, &tape.replayValve }) st->reset();
+        tape.writeIndex = 0;
+        tape.loopPosition = 0.0;
+        tape.dropTarget = tape.dropDepth = tape.dropLow = tape.comboLow = 0.0f;
+        tape.dropCountdown = 0;
+        for (auto* st : { &tape.preamp, &tape.preamp2, &tape.magnetic, &tape.replayValve, &tape.dryValve }) st->reset();
+        for (auto* f : { &tape.dryLowCut, &tape.dryBody, &tape.dryTop, &tape.vocal }) f->reset();
+        tape.sag = 0.0f;
         tape.preampDc.reset(); tape.replayDc.reset();
         for (auto* f : { &tape.recordEmphasis, &tape.recordDeEmphasis, &tape.headBump, &tape.lowCut, &tape.headLoss }) f->reset();
         tape.headLowPass.fill (0.0f);
@@ -136,8 +141,14 @@ void ProjectTapeGhost60AudioProcessor::updateFilters (double sampleRate)
         tape.recordDeEmphasis.makeInverseOf (tape.recordEmphasis);
         // Replay side, inside the feedback loop: every repeat passes through it again.
         tape.headBump.preparePeak (sampleRate, 140.0f, 1.5f, 0.8f);
-        tape.lowCut.prepareHighPass (sampleRate, 120.0f, 0.70710678f);
-        tape.headLoss.prepareLowPass (sampleRate, 3500.0f, 0.6f);
+        tape.lowCut.prepareRC (sampleRate, 120.0f, true);
+        tape.headLoss.prepareRC (sampleRate, 2500.0f, false);
+        // Outside the loop, so that it does not build up with every repeat.
+        tape.vocal.preparePeak (sampleRate, 900.0f, 2.5f, 1.2f);
+        // Direct signal through the input valve.
+        tape.dryLowCut.prepareRC (sampleRate, 32.0f, true);
+        tape.dryBody.preparePeak (sampleRate, 250.0f, 2.0f, 1.0f);
+        tape.dryTop.prepareRC (sampleRate, 7000.0f, false);
     }
 }
 
@@ -196,6 +207,15 @@ void ProjectTapeGhost60AudioProcessor::Biquad::prepareHighPass (double sampleRat
     const float cw = std::cos (w0), alpha = std::sin (w0) / (2.0f * q), a0 = 1.0f + alpha;
     b0 = (1.0f + cw) * 0.5f / a0; b1 = -(1.0f + cw) / a0; b2 = b0;
     a1 = -2.0f * cw / a0; a2 = (1.0f - alpha) / a0;
+}
+
+void ProjectTapeGhost60AudioProcessor::Biquad::prepareRC (double sampleRate, float freqHz, bool highPass)
+{
+    const float k = std::tan (pi * juce::jmin (freqHz, 0.45f * (float) sampleRate) / (float) sampleRate);
+    b0 = (highPass ? 1.0f : k) / (1.0f + k);
+    b1 = highPass ? -b0 : b0;
+    a1 = (k - 1.0f) / (k + 1.0f);
+    b2 = a2 = 0.0f;
 }
 
 void ProjectTapeGhost60AudioProcessor::Biquad::preparePeak (double sampleRate, float freqHz, float gainDb, float q)
@@ -332,6 +352,13 @@ void ProjectTapeGhost60AudioProcessor::processBlock (juce::AudioBuffer<float>& b
     const float driftCoeff = 1.0f - std::exp (-2.0f * pi * 0.6f / sr);
     const float meterRelease = std::exp (-1.0f / (meterReleaseSeconds * sr));
     const float jointLength = 0.014f * sr;
+    const float recordCoeff = 1.0f - 2.0f * pi * 33.0f / sr;
+    const float sagAttack = 1.0f - std::exp (-1.0f / (0.005f * sr));
+    const float sagRelease = 1.0f - std::exp (-1.0f / (0.120f * sr));
+    const float jerkLength = 0.040f * sr;
+    const float dropSmooth = 1.0f - std::exp (-1.0f / (0.020f * sr));
+    const float dropLowCoeff = 1.0f - std::exp (-2.0f * pi * 1200.0f / sr);
+    const float comboLowCoeff = 1.0f - std::exp (-2.0f * pi * 1800.0f / sr);
 
     // Replay treble depends on tape wear; each head sits a little differently.
     const float age0 = tapeAge.getCurrentValue();
@@ -389,6 +416,14 @@ void ProjectTapeGhost60AudioProcessor::processBlock (juce::AudioBuffer<float>& b
         const float flutterMs = (0.006f + 0.11f * flutterAmount)
                               * (0.7f * advance (transport.flutterPhase, 9.3 * speed) + 0.3f * advance (transport.flutterPhase2, 13.7 * speed));
 
+        // The splice tugs the transport for a moment: a small, brief pitch bend.
+        float jerkMs = 0.0f;
+        if ((float) transport.loopPosition < jerkLength)
+        {
+            const float bump = std::sin (pi * (float) transport.loopPosition / jerkLength);
+            jerkMs = 0.12f * (0.5f + age) * bump * bump;
+        }
+
         std::array<double, numHeads> delays {};
         std::array<float, numHeads> gains {};
         float headSum = 0.0f;
@@ -398,7 +433,7 @@ void ProjectTapeGhost60AudioProcessor::processBlock (juce::AudioBuffer<float>& b
             // Speed errors add up over the distance the tape travels to the head.
             const float reach = seconds / 0.105f;
             delays[(size_t) h] = juce::jlimit (2.0, (double) bufferLength - 4.0,
-                                               (double) (sr * (seconds + 0.001f * reach * (wowMs + flutterMs)) / speed));
+                                               (double) (sr * (seconds + 0.001f * reach * (wowMs + flutterMs + jerkMs)) / speed));
             // Faded, so that switching a head does not click.
             gains[(size_t) h] = headGain[(size_t) h].getNextValue();
             headSum += gains[(size_t) h];
@@ -412,24 +447,35 @@ void ProjectTapeGhost60AudioProcessor::processBlock (juce::AudioBuffer<float>& b
 
             // ---- Record side.
             float x = dry[ch] * inGain;
-            x = tape.preamp.process (x, 0.8f + 0.7f * valve, 0.14f + 0.08f * valve);
-            x = tape.preampDc.process (x, dcCoeff);
+            // Two triode stages. Hard playing shifts the bias and squeezes the
+            // gain, and the valve takes a moment to recover.
+            const float level = juce::jmin (1.5f, std::abs (x));
+            tape.sag += (level > tape.sag ? sagAttack : sagRelease) * (level - tape.sag);
+            x /= 1.0f + 0.25f * tape.sag;
+            x = tape.preamp.process (x, 0.75f - 0.15f * valve, 0.14f + 0.10f * tape.sag);
+            x = tape.preamp2.process (x, 0.65f - 0.25f * valve, -0.08f);
+            x = tape.preampDc.process (x, recordCoeff);
             x += tape.feedback;
 
             x = tape.recordEmphasis.process (x);
-            x = tape.magnetic.process (x, 1.15f + 0.9f * age, 0.04f);
+            // The ECC83 drives the record head less cleanly than the 6BR8 pentode.
+            x = tape.magnetic.process (x, 1.30f - 0.40f * valve + 0.9f * age, 0.04f);
             x = tape.recordDeEmphasis.process (x);
 
             // Hiss left by the magnet erase, recorded on the tape.
             const float white = whiteNoise (tape);
             tape.hissLow += hissLowCoeff * (white - tape.hissLow);
             tape.hissHigh += hissHighCoeff * (tape.hissLow - tape.hissHigh);
-            x += (tape.hissLow - tape.hissHigh) * (0.0017f + 0.0055f * age * age);
+            x += (tape.hissLow - tape.hissHigh) * (0.0017f + 0.0055f * age * age) * (1.0f - 0.35f * valve);
 
             // The splice in the loop: a short dip each time it passes the record head.
             if ((float) tape.loopPosition < jointLength)
                 x *= 1.0f - (0.06f + 0.34f * age) * std::sin (pi * (float) tape.loopPosition / jointLength);
-            if (++tape.loopPosition >= loopLength) tape.loopPosition = 0;
+            tape.loopPosition += speed;
+            if (tape.loopPosition >= loopLength) tape.loopPosition -= loopLength;
+
+            // The magnet does not erase completely: a faint trace of the last pass stays.
+            x += 0.015f * readDelay (tape, juce::jmin ((double) bufferLength - 4.0, (double) loopLength / speed));
 
             tape.buffer[(size_t) tape.writeIndex] = x;
 
@@ -441,10 +487,27 @@ void ProjectTapeGhost60AudioProcessor::processBlock (juce::AudioBuffer<float>& b
                 lp += headCoeff[(size_t) h] * (readDelay (tape, delays[(size_t) h]) - lp);
                 heads += gains[(size_t) h] * lp;
             }
+            // Heads in parallel load each other and lose a little treble.
+            tape.comboLow += comboLowCoeff * (heads - tape.comboLow);
+            heads += 0.12f * juce::jmax (0.0f, headSum - 1.0f) * (tape.comboLow - heads);
+
+            // Dropouts, more frequent and deeper as the tape wears.
+            if (--tape.dropCountdown <= 0)
+            {
+                const float chance = 0.5f * (whiteNoise (tape) + 1.0f);
+                const bool lifted = chance < 0.08f + 0.35f * age;
+                tape.dropTarget = lifted ? (0.08f + 0.42f * age) * 0.5f * (whiteNoise (tape) + 1.0f) : 0.0f;
+                tape.dropCountdown = (int) (sr * (0.04f + 0.06f * (whiteNoise (tape) + 1.0f)) / speed);
+            }
+            tape.dropDepth += dropSmooth * (tape.dropTarget - tape.dropDepth);
+            tape.dropLow += dropLowCoeff * (heads - tape.dropLow);
+            heads += tape.dropDepth * (tape.dropLow - heads);
+            heads *= 1.0f - 0.5f * tape.dropDepth;
+
             float replay = tape.headBump.process (heads);
             replay = tape.lowCut.process (replay);
             replay = tape.headLoss.process (replay);
-            replay = tape.replayValve.process (replay, 0.55f + 0.2f * valve, 0.1f);
+            replay = tape.replayValve.process (replay, 0.65f - 0.15f * valve, 0.1f);
             replayed[ch] = tape.replayDc.process (replay, dcCoeff);
             tape.writeIndex = (tape.writeIndex + 1) & (bufferLength - 1);
         }
@@ -458,9 +521,21 @@ void ProjectTapeGhost60AudioProcessor::processBlock (juce::AudioBuffer<float>& b
 
         // ---- Output.
         const float wetGain = echo * 1.5f / std::sqrt (juce::jmax (1.0f, inGain));
-        const auto finish = [outGain, bypass] (float dry, float echoed)
+        // The direct signal picks up the input valve too; INPUT pushes it harder.
+        float direct[2] = {}, wet[2] = {};
+        const float dryDrive = juce::jlimit (0.2f, 1.5f, 0.35f * inGain) * (1.0f - 0.15f * valve);
+        for (int ch = 0; ch < 2; ++ch)
         {
-            const float mix = (dry + echoed) * outGain;
+            auto& tape = tapes[(size_t) ch];
+            float d = tape.dryValve.process (dry[ch], dryDrive, 0.12f);
+            d = tape.dryBody.process (tape.dryLowCut.process (d));
+            direct[ch] = tape.dryTop.process (d);
+            wet[ch] = tape.vocal.process (replayed[ch]) * wetGain;
+        }
+
+        const auto finish = [outGain, bypass] (float dry, float coloured, float echoed)
+        {
+            const float mix = (coloured + echoed) * outGain;
             const float magnitude = std::abs (mix);
             const float limited = magnitude > 0.90f
                 ? std::copysign (0.90f + 0.10f * std::tanh ((magnitude - 0.90f) * 10.0f), mix)
@@ -468,11 +543,11 @@ void ProjectTapeGhost60AudioProcessor::processBlock (juce::AudioBuffer<float>& b
             // BYPASS returns the original signal intact (unity gain, click-free).
             return dry + (limited - dry) * (1.0f - bypass);
         };
-        const float outL = finish (dryL, replayed[0] * wetGain);
+        const float outL = finish (dryL, direct[0], wet[0]);
         left[i] = outL;
         peakOutL = juce::jmax (std::abs (outL), peakOutL * meterRelease);
         float outR = outL;
-        if (stereo) { outR = finish (dryR, replayed[1] * wetGain); right[i] = outR; }
+        if (stereo) { outR = finish (dryR, direct[1], wet[1]); right[i] = outR; }
         peakOutR = juce::jmax (std::abs (outR), peakOutR * meterRelease);
     }
 
