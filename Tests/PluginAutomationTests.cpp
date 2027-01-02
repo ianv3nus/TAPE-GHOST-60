@@ -136,6 +136,51 @@ namespace
         expect (late < 0.03f, "Only tape noise should remain after 40 s");
     }
 
+    void testInputAndSustainAreAudible()
+    {
+        const auto level = [this] (float inputDb)
+        {
+            ProjectTapeGhost60AudioProcessor proc;
+            setParamPlain (proc, "INPUT", inputDb);
+            setParamPlain (proc, "ECHO", 0.0f);
+            proc.prepareToPlay (48000.0, 480);
+            juce::AudioBuffer<float> buffer (2, 480);
+            juce::MidiBuffer midi;
+            double phase = 0.0;
+            for (int b = 0; b < 20; ++b) { fillSine (buffer, 48000.0, 600.0, 0.05f, phase); proc.processBlock (buffer, midi); }
+            return computeRms (buffer);
+        };
+        expect (level (12.0f) > 2.5f * level (0.0f), "INPUT must raise the level");
+        expect (level (-12.0f) < 0.5f * level (0.0f), "INPUT must lower the level");
+        expect (echoRmsAfterTone (100.0f, 1) < echoRmsAfterTone (40.0f, 1) + 0.02f, "Repeats must still die away");
+    }
+
+    void testSustainChangesTail()
+    {
+        const auto tail = [this] (float sustainPercent)
+        {
+            ProjectTapeGhost60AudioProcessor proc;
+            setParamPlain (proc, "ECHO", 100.0f);
+            setParamPlain (proc, "SUSTAIN", sustainPercent);
+            proc.prepareToPlay (48000.0, 480);
+            juce::AudioBuffer<float> buffer (2, 480);
+            juce::MidiBuffer midi;
+            double phase = 0.0;
+            for (int b = 0; b < 30; ++b) { fillSine (buffer, 48000.0, 600.0, 0.3f, phase); proc.processBlock (buffer, midi); }
+            float rms = 0.0f;
+            for (int b = 0; b < 100; ++b) // 1 s of silence, measure the second half
+            {
+                buffer.clear();
+                proc.processBlock (buffer, midi);
+                if (b >= 50) rms = juce::jmax (rms, computeRms (buffer));
+            }
+            return rms;
+        };
+        const float low = tail (0.0f), high = tail (100.0f);
+        std::cout << "sustain tail low=" << low << " high=" << high << std::endl;
+        expect (high > 5.0f * low && high > 0.01f, "SUSTAIN must be clearly audible");
+    }
+
     void testParameterInventory()
     {
         ProjectTapeGhost60AudioProcessor proc;
@@ -541,6 +586,8 @@ int main()
     testMonoInStereoOut();
     testHeadPanning();
     testRepeatsDieAway();
+    testSustainChangesTail();
+    testInputAndSustainAreAudible();
     testParameterInventory();
     testFixedHeadTiming();
     testTapeSpeedChangesEchoTimeWithoutRunaway();

@@ -120,7 +120,10 @@ void ProjectTapeGhost60AudioProcessorEditor::MeterComponent::paint (juce::Graphi
         g.fillEllipse (centre.x - 2.2f, centre.y - 2.2f, 4.4f, 4.4f);
     };
 
-    drawVu (bounds.withSizeKeepingCentre (160.0f, bounds.getHeight()), inputL, "INPUT");
+    const float cell = bounds.getWidth() / 3.0f;
+    drawVu (bounds.removeFromLeft (cell).reduced (3.0f, 0.0f), inputL, "INPUT");
+    drawVu (bounds.removeFromLeft (cell).reduced (3.0f, 0.0f), outputL, "OUTPUT L");
+    drawVu (bounds.reduced (3.0f, 0.0f), outputR, "OUTPUT R");
 }
 
 void ProjectTapeGhost60AudioProcessorEditor::TransportComponent::setTransport (float p, std::array<float, 3> heads, std::array<bool, 3> enables) noexcept
