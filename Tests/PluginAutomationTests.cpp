@@ -473,13 +473,13 @@ namespace
         return rms;
     }
 
-    void testDecayAndSelfOscillation()
+    void testDecayAtAnySustain()
     {
         for (int heads = 1; heads <= 3; ++heads)
         {
             // Seven seconds later a moderate SUSTAIN has died down to the tape hiss.
             expect (echoRmsAfterTone (40.0f, heads) < 0.004f, "Echo does not decay at SUSTAIN 40 with " + juce::String (heads) + " heads");
-            expect (echoRmsAfterTone (100.0f, heads) > 0.05f, "No self-oscillation at full SUSTAIN with " + juce::String (heads) + " heads");
+            expect (echoRmsAfterTone (100.0f, heads) < 0.02f, "Repeats do not die away at full SUSTAIN with " + juce::String (heads) + " heads");
         }
     }
 
@@ -549,7 +549,7 @@ int main()
     testUnityBypassAndTailContinuity();
     testPresetPersistence();
     testEmphasisBalance();
-    testDecayAndSelfOscillation();
+    testDecayAtAnySustain();
     testMeterBallisticsAndNoise();
 
     if (failures == 0)
