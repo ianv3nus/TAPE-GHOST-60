@@ -66,12 +66,44 @@ namespace
     {
         if (auto* p = proc.apvts.getParameter (id))
             p->setValueNotifyingHost (p->convertTo0to1 (plain));
+        // Times, speed and tempo sync only act outside the historic mode.
+        const juce::String name (id);
+        if (name.endsWith (" TIME") || name == "TAPE SPEED" || name == "TEMPO SYNC")
+            if (auto* mode = proc.apvts.getParameter ("HISTORIC"))
+                mode->setValueNotifyingHost (0.0f);
+    }
+
+    void testHeadPanning()
+    {
+        ProjectTapeGhost60AudioProcessor proc;
+        setParamPlain (proc, "HEAD 1 PAN", -100.0f);
+        setParamPlain (proc, "ECHO", 100.0f);
+        proc.prepareToPlay (48000.0, 512);
+        juce::AudioBuffer<float> buffer (2, 512);
+        juce::MidiBuffer midi;
+        double phase = 0.0;
+        double left = 0.0, right = 0.0;
+        for (int b = 0; b < 30; ++b)
+        {
+            buffer.clear();
+            if (b < 4)
+                fillSine (buffer, 48000.0, 500.0, 0.25f, phase);
+            proc.processBlock (buffer, midi);
+            if (b >= 8) // dry burst over: only the echo is left
+            {
+                left += computeRms (buffer, 0);
+                right += computeRms (buffer, 1);
+            }
+        }
+        std::cout << "pan left=" << left << " right=" << right << std::endl;
+        expect (left > 0.05 && right < left * 0.25, "A head panned left should sit on the left");
     }
 
     void testParameterInventory()
     {
         ProjectTapeGhost60AudioProcessor proc;
-        const std::array<const char*, 17> ids {
+        const std::array<const char*, 21> ids {
+            "HISTORIC", "HEAD 1 PAN", "HEAD 2 PAN", "HEAD 3 PAN",
             "INPUT", "ECHO", "SUSTAIN",
             "HEAD 1", "HEAD 2", "HEAD 3",
             "TAPE AGE", "WOW", "FLUTTER",
@@ -116,7 +148,8 @@ namespace
         ProjectTapeGhost60AudioProcessor proc;
         proc.prepareToPlay (sampleRate, blockSize);
 
-        const std::array<const char*, 17> ids {
+        const std::array<const char*, 21> ids {
+            "HISTORIC", "HEAD 1 PAN", "HEAD 2 PAN", "HEAD 3 PAN",
             "INPUT", "ECHO", "SUSTAIN",
             "HEAD 1", "HEAD 2", "HEAD 3",
             "TAPE AGE", "WOW", "FLUTTER",
@@ -291,7 +324,8 @@ namespace
     void testPresetPersistence()
     {
         ProjectTapeGhost60AudioProcessor src;
-        const std::array<const char*, 17> ids {
+        const std::array<const char*, 21> ids {
+            "HISTORIC", "HEAD 1 PAN", "HEAD 2 PAN", "HEAD 3 PAN",
             "INPUT", "ECHO", "SUSTAIN",
             "HEAD 1", "HEAD 2", "HEAD 3",
             "TAPE AGE", "WOW", "FLUTTER",
@@ -467,6 +501,7 @@ int main()
 {
     juce::ScopedJuceInitialiser_GUI juceInit;
 
+    testHeadPanning();
     testParameterInventory();
     testFixedHeadTiming();
     testTapeSpeedChangesEchoTimeWithoutRunaway();
