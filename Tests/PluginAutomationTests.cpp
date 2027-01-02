@@ -133,7 +133,7 @@ namespace
             if (block >= 3900)
                 late = juce::jmax (late, buffer.getMagnitude (0, 480));
         }
-        expect (late < 0.03f, "Only tape noise should remain after 40 s");
+        expect (late < 1.01f && late > 0.03f, "Runaway must keep going but stay bounded");
     }
 
     void testInputChangesLevel()
@@ -523,7 +523,7 @@ namespace
         {
             // Seven seconds later a moderate SUSTAIN has died down to the tape hiss.
             expect (echoRmsAfterTone (40.0f, heads) < 0.004f, "Echo does not decay at SUSTAIN 40 with " + juce::String (heads) + " heads");
-            expect (echoRmsAfterTone (100.0f, heads) < 0.02f, "Repeats do not die away at full SUSTAIN with " + juce::String (heads) + " heads");
+            expect (echoRmsAfterTone (100.0f, heads) > 0.05f, "No runaway at full SUSTAIN with " + juce::String (heads) + " heads");
         }
     }
 

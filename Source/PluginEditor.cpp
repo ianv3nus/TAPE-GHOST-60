@@ -248,6 +248,8 @@ ProjectTapeGhost60AudioProcessorEditor::ProjectTapeGhost60AudioProcessorEditor (
     bypass.setButtonText ("BYPASS");
     valve6BR8.setButtonText ("VALVE: ECC83 / 12AX7");
     addAndMakeVisible (valve6BR8);
+    inputJack.setButtonText ("INPUT 1 (HOT)"); addAndMakeVisible (inputJack);
+    inputJackAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (processor.apvts, "INPUT 1", inputJack);
     historic.setButtonText ("HISTORIC"); addAndMakeVisible (historic);
     historicAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (processor.apvts, "HISTORIC", historic);
     tempoSync.setButtonText ("SYNC TO DAW TEMPO"); addAndMakeVisible (tempoSync);
@@ -364,6 +366,7 @@ void ProjectTapeGhost60AudioProcessorEditor::resized()
         place (headPans[(size_t) h], x + 4, 500, 120, 20);
     }
 
+    place (inputJack, 40, 268, 150, 44);
     place (bypass, 40, 372, 150, 44);
     place (valve6BR8, 40, 430, 220, 44);
     place (historic, 780, 372, 150, 44);
@@ -377,6 +380,7 @@ void ProjectTapeGhost60AudioProcessorEditor::resized()
 
 void ProjectTapeGhost60AudioProcessorEditor::timerCallback()
 {
+    inputJack.setButtonText (inputJack.getToggleState() ? "INPUT 1 (HOT)" : "INPUT 2");
     const bool sync = tempoSync.getToggleState();
     const bool free = ! historic.getToggleState() && ! sync;
     juce::Slider* times[] = { &head1Time, &head2Time, &head3Time };

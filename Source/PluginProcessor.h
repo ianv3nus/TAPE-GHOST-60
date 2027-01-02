@@ -106,7 +106,7 @@ private:
         // Poor contact with the heads: random, short losses of level and treble.
         float dropTarget = 0.0f, dropDepth = 0.0f, dropLow = 0.0f, comboLow = 0.0f;
         int dropCountdown = 0;
-        Saturator preamp, preamp2, magnetic, replayValve, dryValve;
+        Saturator preamp, preamp2, magnetic, replayValve, dryValve, inputValve;
         Biquad dryLowCut, dryBody, dryTop, vocal;
         float sag = 0.0f;
         // Linear copy of the replay filters for the panned (side) part of the echo.
@@ -117,6 +117,7 @@ private:
         Biquad recordEmphasis, recordDeEmphasis, headBump, lowCut, headLoss;
         std::array<float, numHeads> headLowPass {};
         float fbLow = 0.0f, fbHigh = 0.0f;
+        float ap1 = 0.0f, ap2 = 0.0f, lfo = 0.0f, presLow = 0.0f, presHigh = 0.0f;
         float hissLow = 0.0f, hissHigh = 0.0f, drift = 0.0f, driftSmooth = 0.0f;
         double wowPhase = 0.0, wowPhase2 = 0.0, flutterPhase = 0.0, flutterPhase2 = 0.0;
         float feedback = 0.0f;

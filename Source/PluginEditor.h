@@ -68,6 +68,8 @@ private:
     juce::Label mixLabel;
     std::array<juce::Slider, 3> headLevels, headDivs;
     std::vector<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>> extraAttachments;
+    juce::ToggleButton inputJack;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> inputJackAttachment;
     std::array<juce::Slider, 3> headPans;
     std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>, 3> headPanAttachments;
     juce::Slider::SliderStyle knobStyle = juce::Slider::RotaryVerticalDrag;
