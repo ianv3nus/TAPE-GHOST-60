@@ -420,7 +420,7 @@ void ProjectTapeGhost60AudioProcessor::processBlock (juce::AudioBuffer<float>& b
     };
 
     // Every pass round the loop loses treble and bass, more so on worn tape.
-    const float fbLowCoeff = 1.0f - std::exp (-2.0f * pi * (3400.0f - 1600.0f * age0) / sr);
+    const float fbLowCoeff = 1.0f - std::exp (-2.0f * pi * (5500.0f - 2400.0f * age0) / sr);
     const float fbHighCoeff = 1.0f - std::exp (-2.0f * pi * 140.0f / sr);
 
     float phase = transportPhase.load (std::memory_order_relaxed);
@@ -590,17 +590,21 @@ void ProjectTapeGhost60AudioProcessor::processBlock (juce::AudioBuffer<float>& b
 
         // The loop always loses level, so repeats die away even at full SUSTAIN.
         // Progressive: repeats build up past half of SUSTAIN and self-oscillate nearer the top.
-        const float loopGain = 1.8f * std::pow (regen, 1.2f) * (0.85f + 0.15f * juce::jmin (1.0f, echo)) / juce::jmax (1.0f, headSum);
+        const float loopGain = 1.4f * regen * (0.85f + 0.15f * juce::jmin (1.0f, echo)) / juce::jmax (1.0f, headSum);
         for (int ch = 0; ch < 2; ++ch)
         {
             auto& tape = tapes[(size_t) ch];
             const float back = (0.94f * replayed[ch] + 0.06f * replayed[1 - ch]) * loopGain;
             // Loud passages lose more treble, so tone follows the dynamics of each repeat.
-            tape.fbLow += fbLowCoeff * (1.0f - 0.35f * juce::jmin (1.0f, std::abs (tape.fbLow) * 2.0f)) * (back - tape.fbLow);
+            tape.fbLow += fbLowCoeff * (1.0f - 0.2f * juce::jmin (1.0f, std::abs (tape.fbLow) * 2.0f)) * (back - tape.fbLow);
             tape.fbHigh += fbHighCoeff * (tape.fbLow - tape.fbHigh);
             // Soft limiter on the regeneration: untouched when quiet, then it gives way
             // gradually, so a runaway swells and breathes and does not pin to a rail.
-            const float band = tape.fbLow - tape.fbHigh;
+            // Each pass is also a little dirtier: a lopsided soft clip that leaves
+            // quiet signals alone and roughens them as the repeats build up.
+            const float clean = tape.fbLow - tape.fbHigh;
+            const float grit = 2.5f + 2.0f * age0, bias = std::tanh (0.2f);
+            const float band = (std::tanh (grit * clean + 0.2f) - bias) / (grit * (1.0f - bias * bias));
             constexpr float knee = 0.12f, span = 0.38f;
             const float level = std::abs (band);
             tape.feedback = level <= knee ? band

@@ -17,6 +17,8 @@ void ProjectTapeGhost60AudioProcessorEditor::VintageLookAndFeel::drawRotarySlide
     auto bounds = juce::Rectangle<float> ((float) x, (float) y, (float) width, (float) height).reduced (5.0f);
     const float radius = juce::jmin (bounds.getWidth(), bounds.getHeight()) * 0.5f;
     const auto centre = bounds.getCentre();
+    // The slider area is rarely square: draw in a square so every knob is round.
+    bounds = bounds.withSizeKeepingCentre (radius * 2.0f, radius * 2.0f);
     const float angle = rotaryStartAngle + sliderPosProportional * (rotaryEndAngle - rotaryStartAngle);
 
     // Heavy, dark bakelite skirt with a machined brass retaining ring.
